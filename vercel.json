@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "rewrites": [{ "source": "/api/:path*", "destination": "/api/main" }],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Service-Worker-Allowed", "value": "/" }] }
+  ],
+  "crons": [
+    { "path": "/api/tick", "schedule": "0 6 * * *" },
+    { "path": "/api/tick", "schedule": "0 12 * * *" },
+    { "path": "/api/tick", "schedule": "0 20 * * *" }
+  ]
+}

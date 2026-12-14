@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Edge</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Edge</h1>
+  <button id="bell" class="bell" aria-label="Notifications">🔔</button>
+</header>
+
+<main>
+  <!-- NEWS -->
+  <section id="news" class="view">
+    <div class="seg" role="tablist">
+      <button data-day="today" class="on">Today</button>
+      <button data-day="tomorrow">Tomorrow</button>
+      <button data-day="week">Week</button>
+    </div>
+    <div id="nextUp"></div>
+    <div id="newsList"></div>
+    <p class="meta" id="newsMeta"></p>
+  </section>
+
+  <!-- COINS -->
+  <section id="coins" class="view" hidden>
+    <div class="row between">
+      <p class="meta" id="coinMeta"></p>
+      <button class="ghost" id="filterBtn">Filters</button>
+    </div>
+    <form id="filters" class="card" hidden>
+      <label>Min liquidity ($)<input name="minLiquidity" type="number" min="0"></label>
+      <label>Max age (hours)<input name="maxAgeHours" type="number" min="0"></label>
+      <label>Min 1h volume ($)<input name="minVolumeH1" type="number" min="0"></label>
+      <label>Min 1h buys<input name="minBuysH1" type="number" min="0"></label>
+      <label>Max tax % (ETH)<input name="maxTaxPct" type="number" min="0"></label>
+      <label>Allow risk up to
+        <select name="allowRisk"><option value="low">Low only</option><option value="medium">Medium</option><option value="high">High (not advised)</option></select>
+      </label>
+      <button class="primary">Save filters</button>
+    </form>
+    <div id="coinList"></div>
+    <p class="warn">Every coin here passed automatic safety checks, but memecoins can still go to zero in minutes. Size small.</p>
+  </section>
+
+  <!-- JOURNAL -->
+  <section id="journal" class="view" hidden>
+    <div id="stats" class="grid"></div>
+    <div id="insights"></div>
+    <div class="row between"><h2>Trades</h2><button class="ghost" id="syncBtn">Sync Notion</button></div>
+    <div id="trades"></div>
+    <p class="meta" id="journalMeta"></p>
+  </section>
+
+  <!-- RISK -->
+  <section id="risk" class="view" hidden>
+    <form id="calc" class="card">
+      <label>Account balance ($)<input name="bal" type="number" step="any" value="10000"></label>
+      <label>Risk per trade (%)<input name="pct" type="number" step="0.05" value="0.5"></label>
+      <label>Pair
+        <select name="pair">
+          <option>GBPUSD</option><option>GBPJPY</option><option>AUDUSD</option><option>EURAUD</option><option>XAUUSD</option>
+        </select>
+      </label>
+      <label>Stop loss (pips)<input name="sl" type="number" step="any" value="15"></label>
+      <label><span>Pip value per 1 lot ($) <small id="pipHint"></small></span><input name="pip" type="number" step="any" value="10"></label>
+    </form>
+    <div id="calcOut" class="card out"></div>
+    <div class="card">
+      <h2>Before you click buy/sell</h2>
+      <ul id="checklist" class="check"></ul>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <a href="#news" data-tab="news"><span>📰</span>News</a>
+  <a href="#coins" data-tab="coins"><span>🪙</span>Coins</a>
+  <a href="#journal" data-tab="journal"><span>📒</span>Journal</a>
+  <a href="#risk" data-tab="risk"><span>🧮</span>Risk</a>
+</nav>
+
+<dialog id="notifDlg">
+  <h2>Notifications</h2>
+  <p id="notifState" class="meta"></p>
+  <label class="sw"><input type="checkbox" name="digest" checked> News digests (3× a day)</label>
+  <label class="sw"><input type="checkbox" name="headsup" checked> 15-min warning before high impact</label>
+  <label class="sw"><input type="checkbox" name="coin" checked> New memecoins as they drop</label>
+  <div class="row">
+    <button class="primary" id="enablePush">Turn on</button>
+    <button class="ghost" id="testPush">Send test</button>
+    <button class="ghost" id="closeDlg">Close</button>
+  </div>
+  <p class="meta" id="iosHint" hidden>On iPhone: tap Share → Add to Home Screen first, then open the app from the icon and turn notifications on.</p>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

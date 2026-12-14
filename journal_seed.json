@@ -1,0 +1,152 @@
+[
+ {
+  "date": "2026-10-15",
+  "pair": "GBPUSD",
+  "side": "SELL",
+  "setup": "Unusual Context",
+  "psychology": "FOMO, Impulsive, Patient",
+  "outcome": "WIN",
+  "pnl": 0.3,
+  "chart": "https://www.tradingview.com/x/RATALPx5/"
+ },
+ {
+  "date": "2026-10-16",
+  "pair": "AUDUSD",
+  "side": "SELL",
+  "setup": "Unusual Context",
+  "psychology": "FOMO, Hesitant",
+  "outcome": "LOSS",
+  "pnl": -0.44,
+  "chart": "https://www.tradingview.com/x/rVcwskVg/"
+ },
+ {
+  "date": "2026-10-19",
+  "pair": "GBPJPY",
+  "side": "BUY",
+  "setup": "",
+  "psychology": "FOMO, Confident",
+  "outcome": "LOSS",
+  "pnl": -0.5,
+  "chart": ""
+ },
+ {
+  "date": "2026-10-19",
+  "pair": "GBPUSD",
+  "side": "BUY",
+  "setup": "Usual Context",
+  "psychology": "Hesitant",
+  "outcome": "LOSS",
+  "pnl": -0.26,
+  "chart": "https://www.tradingview.com/x/hL7o72Op"
+ },
+ {
+  "date": "2026-10-20",
+  "pair": "GBPUSD",
+  "side": "SELL",
+  "setup": "4H FVG, Unusual Context",
+  "psychology": "Hesitant, FOMO",
+  "outcome": "BE",
+  "pnl": 0.02,
+  "chart": "https://www.tradingview.com/x/hL7o72Op"
+ },
+ {
+  "date": "2026-10-20",
+  "pair": "EURAUD",
+  "side": "SELL",
+  "setup": "Unusual Context, 4H FVG",
+  "psychology": "Patient, Impulsive, FOMO",
+  "outcome": "WIN",
+  "pnl": 1.1,
+  "chart": "https://ibb.co/jv9SWKPb"
+ },
+ {
+  "date": "2026-10-22",
+  "pair": "GBPUSD",
+  "side": "SELL",
+  "setup": "Usual Context, Daily FVG",
+  "psychology": "Confident, FOMO",
+  "outcome": "WIN",
+  "pnl": 0.92,
+  "chart": "https://www.tradingview.com/x/u6lBy2W1/"
+ },
+ {
+  "date": "2026-10-22",
+  "pair": "GBPJPY",
+  "side": "SELL",
+  "setup": "Unusual Context",
+  "psychology": "Distracted, Impulsive",
+  "outcome": "WIN",
+  "pnl": 0.3,
+  "chart": ""
+ },
+ {
+  "date": "2026-10-22",
+  "pair": "AUDUSD",
+  "side": "SELL",
+  "setup": "Unusual Context",
+  "psychology": "Distracted, Impulsive, FOMO",
+  "outcome": "LOSS",
+  "pnl": -1.22,
+  "chart": "https://ibb.co/nsGGmbqV"
+ },
+ {
+  "date": "2026-10-26",
+  "pair": "GBPUSD",
+  "side": "SELL",
+  "setup": "Unusual Context",
+  "psychology": "Impulsive, Confident",
+  "outcome": "WIN",
+  "pnl": 0.8,
+  "chart": "https://www.tradingview.com/x/rKkS6yM4/"
+ },
+ {
+  "date": "2026-10-29",
+  "pair": "GBPJPY",
+  "side": "SELL",
+  "setup": "Unusual Context",
+  "psychology": "Patient, Confident, FOMO",
+  "outcome": "LOSS",
+  "pnl": -2.98,
+  "chart": "https://www.tradingview.com/x/w9jMjiVN/"
+ },
+ {
+  "date": "2026-10-30",
+  "pair": "GBPUSD",
+  "side": "SELL",
+  "setup": "",
+  "psychology": "Impulsive",
+  "outcome": "LOSS",
+  "pnl": -1.1,
+  "chart": ""
+ },
+ {
+  "date": "2026-11-02",
+  "pair": "GBPUSD",
+  "side": "BUY",
+  "setup": "Usual Context, Daily FVG",
+  "psychology": "Impulsive",
+  "outcome": "LOSS",
+  "pnl": -0.74,
+  "chart": "https://www.tradingview.com/x/o6RkFGA2/"
+ },
+ {
+  "date": "2026-11-05",
+  "pair": "GBPJPY",
+  "side": "BUY",
+  "setup": "Usual Context",
+  "psychology": "Confident, FOMO",
+  "outcome": "LOSS",
+  "pnl": -0.56,
+  "chart": "https://www.tradingview.com/x/jyKThJcL/"
+ },
+ {
+  "date": "2026-11-10",
+  "pair": "GBPUSD",
+  "side": "BUY",
+  "setup": "Unusual Context",
+  "psychology": "Confident, FOMO, Patient",
+  "outcome": "LOSS",
+  "pnl": -3.64,
+  "chart": "https://www.tradingview.com/x/0guH89Ax/"
+ }
+]
