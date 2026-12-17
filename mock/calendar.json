@@ -1,8 +1,16 @@
 [
  {
+  "title": "Claimant Count Change",
+  "country": "GBP",
+  "date": "2026-12-17T09:15:41-05:00",
+  "impact": "High",
+  "forecast": "20.5K",
+  "previous": "22.4K"
+ },
+ {
   "title": "Core Retail Sales m/m",
   "country": "USD",
-  "date": "2026-12-14T13:30:45-05:00",
+  "date": "2026-12-17T15:00:41-05:00",
   "impact": "High",
   "forecast": "0.3%",
   "previous": "0.1%"
@@ -10,15 +18,23 @@
  {
   "title": "ZEW Economic Sentiment",
   "country": "EUR",
-  "date": "2026-12-14T15:20:45-05:00",
+  "date": "2026-12-17T16:15:41-05:00",
   "impact": "Medium",
   "forecast": "12.3",
   "previous": "11.0"
  },
  {
+  "title": "Flash Services PMI",
+  "country": "USD",
+  "date": "2026-12-17T17:15:41-05:00",
+  "impact": "Medium",
+  "forecast": "55.4",
+  "previous": "55.0"
+ },
+ {
   "title": "Building Permits",
   "country": "USD",
-  "date": "2026-12-14T14:20:45-05:00",
+  "date": "2026-12-17T15:15:41-05:00",
   "impact": "Low",
   "forecast": "",
   "previous": ""
@@ -26,7 +42,7 @@
  {
   "title": "SNB Statement",
   "country": "CHF",
-  "date": "2026-12-14T14:20:45-05:00",
+  "date": "2026-12-17T15:15:41-05:00",
   "impact": "High",
   "forecast": "",
   "previous": ""
@@ -34,7 +50,7 @@
  {
   "title": "CPI y/y",
   "country": "GBP",
-  "date": "2026-12-15T07:20:45-05:00",
+  "date": "2026-12-18T08:15:41-05:00",
   "impact": "High",
   "forecast": "2.6%",
   "previous": "2.3%"
@@ -42,17 +58,33 @@
  {
   "title": "Federal Funds Rate",
   "country": "USD",
-  "date": "2026-12-15T16:20:45-05:00",
+  "date": "2026-12-18T17:15:41-05:00",
   "impact": "High",
   "forecast": "4.00%",
   "previous": "4.25%"
  },
  {
-  "title": "Claimant Count Change",
-  "country": "GBP",
-  "date": "2026-12-14T08:20:45-05:00",
+  "title": "Employment Change",
+  "country": "AUD",
+  "date": "2026-12-19T06:15:41-05:00",
   "impact": "High",
-  "forecast": "20.5K",
-  "previous": "22.4K"
+  "forecast": "25.1K",
+  "previous": "15.9K"
+ },
+ {
+  "title": "BOJ Policy Rate",
+  "country": "JPY",
+  "date": "2026-12-19T18:15:41-05:00",
+  "impact": "High",
+  "forecast": "0.75%",
+  "previous": "0.50%"
+ },
+ {
+  "title": "German Ifo Business Climate",
+  "country": "EUR",
+  "date": "2026-12-20T02:15:41-05:00",
+  "impact": "Medium",
+  "forecast": "87.5",
+  "previous": "87.3"
  }
 ]

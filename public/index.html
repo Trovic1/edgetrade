@@ -3,106 +3,209 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#171719">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="description" content="Forex news board, safety-checked memecoins, journal stats and a risk calculator.">
 <title>Edge</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="top">
-  <h1>Edge</h1>
-  <button id="bell" class="bell" aria-label="Notifications">🔔</button>
-</header>
+<div class="progress" aria-hidden="true"><i></i></div>
+<div class="ring" aria-hidden="true"></div>
 
-<main>
+<!-- passcode gate -->
+<div class="gate" id="gate" hidden>
+  <form class="gate-box" id="gateForm" novalidate>
+    <svg class="mark big" viewBox="0 0 40 40" aria-hidden="true"><use href="#mark"/></svg>
+    <h1>Edge</h1>
+    <p>Enter your passcode to open the app.</p>
+    <label class="field" for="pass">
+      <span>Passcode</span>
+      <input id="pass" name="pass" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+    </label>
+    <p class="err" id="gateErr" role="alert"></p>
+    <button class="btn primary swap" type="submit"><span>Open</span></button>
+  </form>
+</div>
+
+<nav class="rail" aria-label="Main">
+  <a class="brand" href="#news" aria-label="Edge home"><svg class="mark" viewBox="0 0 40 40"><use href="#mark"/></svg></a>
+  <a href="#news" data-tab="news" title="News"><svg viewBox="0 0 24 24"><use href="#i-board"/></svg><span>News</span></a>
+  <a href="#coins" data-tab="coins" title="Coins"><svg viewBox="0 0 24 24"><use href="#i-coins"/></svg><span>Coins</span></a>
+  <a href="#journal" data-tab="journal" title="Journal"><svg viewBox="0 0 24 24"><use href="#i-book"/></svg><span>Journal</span></a>
+  <a href="#risk" data-tab="risk" title="Risk"><svg viewBox="0 0 24 24"><use href="#i-calc"/></svg><span>Risk</span></a>
+  <button class="bell" id="bell" type="button" title="Notifications and settings" aria-label="Notifications and settings">
+    <svg viewBox="0 0 24 24"><use href="#i-bell"/></svg><span>Alerts</span><i class="dot"></i>
+  </button>
+</nav>
+
+<main id="main">
   <!-- NEWS -->
-  <section id="news" class="view">
-    <div class="seg" role="tablist">
-      <button data-day="today" class="on">Today</button>
-      <button data-day="tomorrow">Tomorrow</button>
-      <button data-day="week">Week</button>
+  <section id="news" class="screen" aria-labelledby="h-news">
+    <header class="title-row">
+      <div>
+        <h1 id="h-news" class="reveal">News</h1>
+        <p class="sub" id="newsSub">&nbsp;</p>
+      </div>
+    </header>
+
+    <article class="board tilt" id="board" aria-live="polite">
+      <div class="board-head">
+        <span>Next high impact</span>
+        <span id="boardWhen"></span>
+      </div>
+      <div class="board-grid">
+        <div class="cell-time"><small>Time</small><div class="flaps" id="fTime"></div></div>
+        <div class="cell-cur"><small>Currency</small><div class="flaps" id="fCur"></div></div>
+        <div class="cell-in"><small>Leaves in</small><div class="flaps" id="fIn"></div></div>
+      </div>
+      <div class="board-event"><small>Event</small><div class="flaps wrap" id="fEvent"></div></div>
+      <div class="board-foot" id="boardFoot"></div>
+      <i class="glare" aria-hidden="true"></i>
+    </article>
+
+    <div class="tabs" role="tablist" aria-label="Day">
+      <button role="tab" data-day="today">Today</button>
+      <button role="tab" data-day="tomorrow">Tomorrow</button>
+      <button role="tab" data-day="week">This week</button>
+      <i class="tab-line" aria-hidden="true"></i>
     </div>
-    <div id="nextUp"></div>
-    <div id="newsList"></div>
-    <p class="meta" id="newsMeta"></p>
+    <div class="rows" id="newsRows"></div>
+    <div class="credit-wrap"><span class="credit"><b>Built with Forex Factory</b></span></div>
   </section>
 
   <!-- COINS -->
-  <section id="coins" class="view" hidden>
-    <div class="row between">
-      <p class="meta" id="coinMeta"></p>
-      <button class="ghost" id="filterBtn">Filters</button>
+  <section id="coins" class="screen" aria-labelledby="h-coins" hidden>
+    <header class="title-row">
+      <div>
+        <h1 id="h-coins" class="reveal">Coins</h1>
+        <p class="sub" id="coinSub">&nbsp;</p>
+      </div>
+      <div class="menu-wrap">
+        <button class="btn quiet" id="filterBtn" type="button" aria-expanded="false" aria-controls="filters">Filters</button>
+        <form class="menu" id="filters">
+          <label class="field"><span>Min liquidity, USD</span><input name="minLiquidity" type="number" min="0" inputmode="numeric"></label>
+          <label class="field"><span>Max age, hours</span><input name="maxAgeHours" type="number" min="0" inputmode="numeric"></label>
+          <label class="field"><span>Min volume in 1h, USD</span><input name="minVolumeH1" type="number" min="0" inputmode="numeric"></label>
+          <label class="field"><span>Min buys in 1h</span><input name="minBuysH1" type="number" min="0" inputmode="numeric"></label>
+          <label class="field"><span>Max tax on ETH, %</span><input name="maxTaxPct" type="number" min="0" inputmode="numeric"></label>
+          <label class="field"><span>Risk allowed</span>
+            <select name="allowRisk"><option value="low">Low only</option><option value="medium">Up to medium</option><option value="high">Anything (not advised)</option></select>
+          </label>
+          <button class="btn primary swap" type="submit"><span>Save filters</span></button>
+        </form>
+      </div>
+    </header>
+    <div class="coin-head" aria-hidden="true">
+      <span>Coin</span><span>Age</span><span>Liquidity</span><span>Vol 1h</span><span>Buys / sells</span><span>Risk</span>
     </div>
-    <form id="filters" class="card" hidden>
-      <label>Min liquidity ($)<input name="minLiquidity" type="number" min="0"></label>
-      <label>Max age (hours)<input name="maxAgeHours" type="number" min="0"></label>
-      <label>Min 1h volume ($)<input name="minVolumeH1" type="number" min="0"></label>
-      <label>Min 1h buys<input name="minBuysH1" type="number" min="0"></label>
-      <label>Max tax % (ETH)<input name="maxTaxPct" type="number" min="0"></label>
-      <label>Allow risk up to
-        <select name="allowRisk"><option value="low">Low only</option><option value="medium">Medium</option><option value="high">High (not advised)</option></select>
-      </label>
-      <button class="primary">Save filters</button>
-    </form>
-    <div id="coinList"></div>
-    <p class="warn">Every coin here passed automatic safety checks, but memecoins can still go to zero in minutes. Size small.</p>
+    <div id="coinList" class="coin-list"></div>
+    <div class="credit-wrap"><span class="credit"><b>Built with DexScreener, RugCheck and GoPlus</b></span></div>
   </section>
 
   <!-- JOURNAL -->
-  <section id="journal" class="view" hidden>
-    <div id="stats" class="grid"></div>
-    <div id="insights"></div>
-    <div class="row between"><h2>Trades</h2><button class="ghost" id="syncBtn">Sync Notion</button></div>
-    <div id="trades"></div>
-    <p class="meta" id="journalMeta"></p>
+  <section id="journal" class="screen" aria-labelledby="h-journal" hidden>
+    <header class="title-row">
+      <div>
+        <h1 id="h-journal" class="reveal">Journal</h1>
+        <p class="sub" id="jSub">&nbsp;</p>
+      </div>
+      <button class="btn quiet swap" id="syncBtn" type="button"><span>Sync Notion</span></button>
+    </header>
+    <div class="kpis" id="kpis"></div>
+    <article class="panel">
+      <div class="panel-head"><h2>Running PnL</h2><span class="legend"><i class="lg-line"></i>Account % <i class="lg-dot"></i>Broke the 0.5% rule</span></div>
+      <div id="curve" class="curve"></div>
+    </article>
+    <h2 class="section-title">Trades</h2>
+    <div class="table-wrap"><table class="trades" id="trades"></table></div>
+    <p class="meta" id="jMeta"></p>
   </section>
 
   <!-- RISK -->
-  <section id="risk" class="view" hidden>
-    <form id="calc" class="card">
-      <label>Account balance ($)<input name="bal" type="number" step="any" value="10000"></label>
-      <label>Risk per trade (%)<input name="pct" type="number" step="0.05" value="0.5"></label>
-      <label>Pair
-        <select name="pair">
-          <option>GBPUSD</option><option>GBPJPY</option><option>AUDUSD</option><option>EURAUD</option><option>XAUUSD</option>
-        </select>
-      </label>
-      <label>Stop loss (pips)<input name="sl" type="number" step="any" value="15"></label>
-      <label><span>Pip value per 1 lot ($) <small id="pipHint"></small></span><input name="pip" type="number" step="any" value="10"></label>
-    </form>
-    <div id="calcOut" class="card out"></div>
-    <div class="card">
-      <h2>Before you click buy/sell</h2>
-      <ul id="checklist" class="check"></ul>
+  <section id="risk" class="screen" aria-labelledby="h-risk" hidden>
+    <header class="title-row">
+      <div>
+        <h1 id="h-risk" class="reveal">Risk</h1>
+        <p class="sub">Size every trade from your stop, at 0.25 to 0.50% risk.</p>
+      </div>
+    </header>
+    <div class="risk-grid">
+      <form class="panel calc" id="calc">
+        <label class="field"><span>Account balance</span>
+          <span class="with-unit"><input name="bal" type="number" step="any" min="0" inputmode="decimal" value="10000"><select name="cur" aria-label="Account currency" id="curSel"></select></span>
+        </label>
+        <label class="field"><span>Risk per trade, %</span><input name="pct" type="number" step="0.05" min="0" inputmode="decimal" value="0.5"></label>
+        <label class="field"><span>Pair</span>
+          <select name="pair"><option>GBPUSD</option><option>GBPJPY</option><option>AUDUSD</option><option>EURAUD</option><option>XAUUSD</option></select>
+        </label>
+        <label class="field"><span>Stop loss, pips</span><input name="sl" type="number" step="any" min="0" inputmode="decimal" value="15"></label>
+        <label class="field"><span id="pipLabel">Pip value per 1 lot</span><input name="pip" type="number" step="any" min="0" inputmode="decimal" value="10"></label>
+        <p class="hint" id="pipHint"></p>
+      </form>
+      <article class="panel out tilt" id="calcOut">
+        <div class="big-out"><small>Lot size</small><b id="oLots" class="num">0.00</b></div>
+        <div class="ladder" id="ladder" aria-hidden="true">
+          <div class="zone tp" id="lzTp"></div><div class="zone sl" id="lzSl"></div>
+          <div class="entry" id="lzEntry"><span>Entry</span></div>
+          <span class="lbl" id="lbTp">Target<b></b></span><span class="lbl" id="lbSl">Stop<b></b></span>
+        </div>
+        <p class="verdict" id="oVerdict"></p>
+        <i class="glare" aria-hidden="true"></i>
+      </article>
     </div>
+    <article class="panel">
+      <div class="panel-head"><h2>Before you click buy or sell</h2><span class="count" id="checkCount"></span></div>
+      <ul class="checklist" id="checklist"></ul>
+    </article>
   </section>
 </main>
 
-<nav class="tabs">
-  <a href="#news" data-tab="news"><span>📰</span>News</a>
-  <a href="#coins" data-tab="coins"><span>🪙</span>Coins</a>
-  <a href="#journal" data-tab="journal"><span>📒</span>Journal</a>
-  <a href="#risk" data-tab="risk"><span>🧮</span>Risk</a>
-</nav>
-
-<dialog id="notifDlg">
-  <h2>Notifications</h2>
-  <p id="notifState" class="meta"></p>
-  <label class="sw"><input type="checkbox" name="digest" checked> News digests (3× a day)</label>
-  <label class="sw"><input type="checkbox" name="headsup" checked> 15-min warning before high impact</label>
-  <label class="sw"><input type="checkbox" name="coin" checked> New memecoins as they drop</label>
-  <div class="row">
-    <button class="primary" id="enablePush">Turn on</button>
-    <button class="ghost" id="testPush">Send test</button>
-    <button class="ghost" id="closeDlg">Close</button>
-  </div>
-  <p class="meta" id="iosHint" hidden>On iPhone: tap Share → Add to Home Screen first, then open the app from the icon and turn notifications on.</p>
+<!-- alerts & settings sheet -->
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <form method="dialog" class="sheet-body">
+    <div class="sheet-head"><h2 id="sheetTitle">Alerts</h2><button class="x" value="close" aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+    <div class="push-state" id="pushState">
+      <svg class="done-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>
+      <p id="pushText"></p>
+    </div>
+    <label class="check"><input type="checkbox" name="digest"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="18" height="18" rx="4"/><path d="M5 10.5l3.2 3.2L15 6.5"/></svg><span>News digests, 3 times a day</span></label>
+    <label class="check"><input type="checkbox" name="headsup"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="18" height="18" rx="4"/><path d="M5 10.5l3.2 3.2L15 6.5"/></svg><span>Warning 15 minutes before high impact</span></label>
+    <label class="check"><input type="checkbox" name="coin"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="18" height="18" rx="4"/><path d="M5 10.5l3.2 3.2L15 6.5"/></svg><span>New coins as they drop</span></label>
+    <div class="row-btns">
+      <button class="btn primary swap" type="button" id="enablePush"><span>Turn on</span></button>
+      <button class="btn quiet swap" type="button" id="testPush"><span>Send test</span></button>
+    </div>
+    <p class="hint" id="iosHint" hidden>On iPhone, tap Share, then Add to Home Screen. Open Edge from the icon and turn alerts on there.</p>
+    <h3>Time zone</h3>
+    <label class="field"><span>Show times in</span><select id="tzSel"></select></label>
+  </form>
 </dialog>
 
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="mark" viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="9" fill="#d9a441"/><path d="M13 11h15v4.2H17.8v2.9h8.7v4H17.8v2.7H28V29H13z" fill="#171719"/></symbol>
+    <symbol id="i-board" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 12h18M8 8h3M13 8h3M8 16h8"/></g></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="9" cy="8" rx="5.5" ry="3"/><path d="M3.5 8v4c0 1.7 2.5 3 5.5 3M3.5 12v4c0 1.7 2.5 3 5.5 3"/><ellipse cx="15.5" cy="13" rx="5" ry="2.8"/><path d="M10.5 13v4c0 1.5 2.2 2.8 5 2.8s5-1.3 5-2.8v-4"/></g></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z"/><path d="M5 16.5a3 3 0 0 1 3-3h11M9 8h6"/></g></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15v2.5"/></g></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></g></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></symbol>
+    <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
 <script src="/app.js"></script>
 </body>
 </html>

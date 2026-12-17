@@ -1,217 +1,468 @@
 'use strict';
+/* Edge — app script. Plain JS, no build step. */
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
-                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const ls = {
+  get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FINE = matchMedia('(pointer: fine)').matches && !REDUCED && innerWidth > 720;
+const LOCALE = navigator.language || 'en-GB';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// ---------------------------------------------------------- api
+/* ================================================================ settings: time zone, currency */
+const tzAuto = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+let TZ = ls.get('tz') || tzAuto;
+const REGION_CUR = { NG: 'NGN', GB: 'GBP', US: 'USD', CA: 'CAD', AU: 'AUD', JP: 'JPY', ZA: 'ZAR', GH: 'GHS', KE: 'KES', IN: 'INR', CH: 'CHF',
+  DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', IE: 'EUR', PT: 'EUR', BE: 'EUR', AT: 'EUR', FI: 'EUR' };
+const region = (LOCALE.split('-')[1] || '').toUpperCase();
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'NGN', 'JPY', 'AUD', 'CAD', 'CHF', 'ZAR', 'GHS', 'KES', 'INR'];
+
+function fmtTime(ms) { return new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(ms); }
+function dateKey(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms); }
+function dayName(ms, long) { return new Intl.DateTimeFormat(LOCALE, { timeZone: TZ, weekday: long ? 'long' : 'short', day: 'numeric', month: 'short' }).format(ms); }
+function money(n, cur) {
+  try { return new Intl.NumberFormat(LOCALE, { style: 'currency', currency: cur, maximumFractionDigits: n >= 1000 ? 0 : 2 }).format(n); }
+  catch { return cur + ' ' + n.toFixed(2); }
+}
+const usd = n => n == null ? '–' : '$' + (n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : Math.round(n));
+const pct = n => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
+const ago = ms => { const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`; };
+
+/* ================================================================ api + passcode gate */
+let gateWaiters = [];
 async function api(path, opts = {}) {
-  const r = await fetch('/api/' + path, { ...opts,
-    headers: { 'content-type': 'application/json', 'x-passcode': store.get('pass') || '', ...(opts.headers || {}) } });
-  if (r.status === 401) {
-    const p = prompt('Enter your app passcode');
-    if (p === null) throw new Error('locked');
-    store.set('pass', p.trim());
-    return api(path, opts);
-  }
+  const r = await fetch('/api/' + path, { ...opts, headers: { 'content-type': 'application/json', 'x-passcode': ls.get('pass') || '', ...(opts.headers || {}) } });
+  if (r.status === 401) { await openGate(); return api(path, opts); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`);
   return r.json();
 }
+function openGate() {
+  $('#gate').hidden = false;
+  setTimeout(() => $('#pass').focus(), 50);
+  return new Promise(res => gateWaiters.push(res));
+}
+$('#gateForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, btn = form.querySelector('button'), val = $('#pass').value.trim();
+  if (!val) return fail('Type your passcode first.');
+  swapText(btn, 'Checking…'); btn.disabled = true;
+  const r = await fetch('/api/news', { headers: { 'x-passcode': val } }).catch(() => null);
+  btn.disabled = false;
+  if (!r || r.status === 401) { swapText(btn, 'Open'); return fail(r ? 'That passcode is wrong.' : 'No connection. Try again.'); }
+  ls.set('pass', val);
+  swapText(btn, 'Open');
+  $('#gate').hidden = true;
+  gateWaiters.splice(0).forEach(f => f());
+  function fail(msg) {
+    const f = form.querySelector('.field');
+    f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake', 'bad');
+    $('#gateErr').textContent = msg; $('#gateErr').classList.add('show');
+  }
+});
+$('#pass').addEventListener('input', () => { $('#gateErr').classList.remove('show'); $('#pass').closest('.field').classList.remove('bad'); });
 
-// ---------------------------------------------------------- tabs
-const TABS = ['news', 'coins', 'journal', 'risk'];
-function show() {
-  const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'news';
-  TABS.forEach(t => { $('#' + t).hidden = t !== tab; });
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+/* ================================================================ small motion helpers */
+function swapText(btn, text) {
+  const span = btn.querySelector('span');
+  if (!span || span.textContent === text) return;
+  if (REDUCED) { span.textContent = text; return; }
+  const w0 = btn.getBoundingClientRect().width;
+  const prev = span.textContent; span.textContent = text;
+  const w1 = btn.getBoundingClientRect().width; span.textContent = prev;
+  btn.animate([{ width: w0 + 'px' }, { width: w1 + 'px' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  span.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-110%)', opacity: 0 }], { duration: 110, easing: 'ease-in', fill: 'forwards' })
+    .finished.then(() => {
+      span.textContent = text;
+      span.animate([{ transform: 'translateY(110%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    });
+}
+function countUp(el, to, fmt = v => v.toFixed(0), dur = 900) {
+  const from = +el.dataset.v || 0; el.dataset.v = to;
+  if (REDUCED || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target._go?.(); io.unobserve(e.target); } }), { threshold: .3 });
+function popIn(el, to, fmt, dur) { el.dataset.v = 0; el.textContent = fmt(0); el._go = () => countUp(el, to, fmt, dur); io.observe(el); }
+
+function toast(msg, kind = '') {
+  const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg; t.setAttribute('role', 'status');
+  $('#toasts').append(t);
+  const close = () => { if (t._c) return; t._c = 1; t.classList.add('out'); setTimeout(() => t.remove(), 240); };
+  setTimeout(close, 2600);
+  let x0 = null;
+  t.addEventListener('pointerdown', e => { x0 = e.clientX; t.setPointerCapture(e.pointerId); });
+  t.addEventListener('pointermove', e => { if (x0 != null) t.style.transform = `translateX(${Math.max(0, e.clientX - x0)}px)`; });
+  t.addEventListener('pointerup', e => { if (e.clientX - x0 > 60) close(); else t.style.transform = ''; x0 = null; });
+}
+
+/* text reveal + letters that lift under the cursor */
+function splitTitle(h) {
+  if (h.dataset.split) return; h.dataset.split = 1;
+  h.innerHTML = h.textContent.trim().split(' ').map(w => `<span class="w"><span>${[...w].map(c => `<span class="ch">${esc(c)}</span>`).join('')}</span></span>`).join(' ');
+}
+function revealTitle(h) {
+  splitTitle(h);
+  if (REDUCED) return;
+  h.querySelectorAll('.w>span').forEach((s, i) =>
+    s.animate([{ transform: 'translateY(105%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, delay: i * 45, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+}
+if (FINE) document.addEventListener('mousemove', e => {
+  const h = document.querySelector('.screen:not([hidden]) h1'); if (!h) return;
+  h.querySelectorAll('.ch').forEach(c => {
+    const r = c.getBoundingClientRect(), d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+    c.style.transform = d < 70 ? `translateY(${-(1 - d / 70) * 6}px)` : '';
+  });
+}, { passive: true });
+
+/* ================================================================ router */
+const SCREENS = ['news', 'coins', 'journal', 'risk'];
+let current = null;
+function route() {
+  const tab = SCREENS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'news';
+  SCREENS.forEach(s => { $('#' + s).hidden = s !== tab; });
+  $$('.rail a[data-tab]').forEach(a => { a.classList.toggle('on', a.dataset.tab === tab); a.toggleAttribute('aria-current', a.dataset.tab === tab); });
+  if (current !== tab) { revealTitle($('#' + tab + ' h1')); scrollTo(0, 0); }
+  current = tab;
   ({ news: loadNews, coins: loadCoins, journal: loadJournal, risk: calc })[tab]();
 }
-addEventListener('hashchange', show);
+addEventListener('hashchange', route);
 
-// ---------------------------------------------------------- news
-let newsData = null, newsDay = store.get('newsDay') || 'today';
-document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
-  newsDay = b.dataset.day; store.set('newsDay', newsDay); renderNews();
-});
-async function loadNews() { newsData = await api('news'); renderNews(); }
+/* ================================================================ NEWS: departures board */
+const FLAP_CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:./-%';
+let news = null, newsDay = ls.get('newsDay') || 'today', boardFor = null;
 
-function addDays(date, n) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
-function dayLabel(date, today) {
-  if (date === today) return 'Today';
-  if (date === addDays(today, 1)) return 'Tomorrow';
-  return new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
-}
-function evCard(e, now) {
-  const pairs = e.pairs.map(p => `<span class="chip ${p === 'XAUUSD' ? 'gold' : ''}">${p}</span>`).join('');
-  const fp = [e.forecast && `Forecast ${esc(e.forecast)}`, e.previous && `Prev ${esc(e.previous)}`].filter(Boolean).join(' · ');
-  return `<div class="ev ${e.impact} ${e.ms < now ? 'past' : ''}">
-    <div><div class="t">${e.time}</div><div class="cur">${e.cur}</div></div>
-    <div><div class="title">${esc(e.title)}</div>${fp ? `<div class="sub">${fp}</div>` : ''}<div class="chips">${pairs}</div></div></div>`;
-}
-function renderNews() {
-  if (!newsData) return;
-  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.day === newsDay));
-  const now = Date.now(), today = newsData.today;
-  const evs = newsData.events.filter(e =>
-    newsDay === 'today' ? e.date === today : newsDay === 'tomorrow' ? e.date === addDays(today, 1) : e.date >= today);
-
-  const next = newsData.events.find(e => e.impact === 'High' && e.ms > now);
-  $('#nextUp').innerHTML = next ? `<div class="next"><div class="meta" style="margin:0">Next high impact</div>
-     <div class="big" data-countdown="${next.ms}"></div>
-     <div>${next.cur} · ${esc(next.title)} · ${dayLabel(next.date, today)} ${next.time}</div></div>` : '';
-
-  if (!evs.length) { $('#newsList').innerHTML = `<div class="empty">No high or medium impact news for your pairs. Clean charts 👌</div>`; }
-  else {
-    const byDay = {};
-    evs.forEach(e => (byDay[e.date] ||= []).push(e));
-    $('#newsList').innerHTML = Object.entries(byDay).map(([d, list]) => {
-      const sorted = newsDay === 'week' ? list : [...list].sort((a, b) =>
-        (a.impact === 'High' ? 0 : 1) - (b.impact === 'High' ? 0 : 1) || a.ms - b.ms);
-      return `<div class="day">${dayLabel(d, today)}</div>` + sorted.map(e => evCard(e, now)).join('');
-    }).join('');
+function setFlaps(el, text, { cycle = true, max = 99, gold = false } = {}) {
+  text = text.toUpperCase().slice(0, max);
+  if (el.classList.contains('wrap')) {
+    if (el.dataset.t === text) return; el.dataset.t = text;
+    el.innerHTML = text.split(' ').map(w => `<span class="fw">${[...w].map(() => '<span class="flap"><b> </b></span>').join('')}</span>`).join('');
+    const cells = [...el.querySelectorAll('.flap')], chars = text.replace(/ /g, '');
+    cells.forEach((c, i) => spin(c, chars[i], i, cycle, gold));
+    return;
   }
-  $('#newsMeta').textContent = `Forex Factory · times in ${newsData.tz} · digests at ${newsData.digestTimes.join(', ')}` +
-    (newsData.error ? ` · ⚠️ last update failed, showing saved copy` : '');
-  tickCountdown();
-}
-function tickCountdown() {
-  document.querySelectorAll('[data-countdown]').forEach(el => {
-    let s = Math.max(0, Math.round((+el.dataset.countdown - Date.now()) / 1000));
-    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); s %= 60;
-    el.textContent = d ? `${d}d ${h}h ${m}m` : `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  let cells = [...el.children];
+  while (cells.length < text.length) { const c = document.createElement('span'); c.className = 'flap'; c.innerHTML = '<b> </b>'; el.append(c); cells.push(c); }
+  while (cells.length > text.length) cells.pop().remove();
+  cells.forEach((c, i) => {
+    c.classList.toggle('sp', text[i] === ' ');
+    spin(c, text[i], i, cycle, gold);
   });
 }
-setInterval(tickCountdown, 1000);
+function spin(c, target, i, cycle, gold) {
+  c.classList.toggle('gold', gold);
+  const b = c.firstChild;
+  if (b.textContent === target) return;
+  if (REDUCED || !cycle) { flipTo(c, target); return; }
+  const start = Math.max(0, FLAP_CHARS.indexOf(b.textContent));
+  const steps = 3 + Math.floor(Math.random() * 5) + (i % 4);
+  let n = 0;
+  const tick = () => {
+    if (n >= steps) { flipTo(c, target); return; }
+    flipTo(c, FLAP_CHARS[(start + n * 7 + 1) % FLAP_CHARS.length]); n++;
+    setTimeout(tick, 70);
+  };
+  setTimeout(tick, i * 35);
+}
+function flipTo(c, ch) { const b = c.firstChild; b.textContent = ch; c.classList.remove('turn'); void c.offsetWidth; c.classList.add('turn'); }
 
-// ---------------------------------------------------------- coins
-const money = n => n == null ? '–' : '$' + (n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : n.toFixed(0));
-const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : Math.round(m / 60) + 'h ago'; };
+function countdown(ms) {
+  let s = Math.max(0, Math.floor((ms - Date.now()) / 1000));
+  const d = Math.floor(s / 86400); s %= 86400;
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  const p = n => String(n).padStart(2, '0');
+  return d ? `${d}D ${p(h)}:${p(m)}` : `${p(h)}:${p(m)}:${p(x)}`;
+}
 
+async function loadNews() {
+  if (!news) $('#newsRows').innerHTML = skeletonRows(6);
+  try { news = await api('news'); } catch (e) { if (!news) $('#newsRows').innerHTML = errorBox(e, 'loadNews'); return; }
+  renderNews();
+}
+function renderNews() {
+  if (!news) return;
+  const now = Date.now(), today = dateKey(now), tomorrow = dateKey(now + 864e5);
+  const evs = news.events.map(e => ({ ...e, d: dateKey(e.ms), t: fmtTime(e.ms) }));
+  const next = evs.find(e => e.impact === 'High' && e.ms > now);
+
+  // board
+  if (next) {
+    if (boardFor !== next.id) {
+      boardFor = next.id;
+      setFlaps($('#fTime'), next.t); setFlaps($('#fCur'), next.cur);
+      setFlaps($('#fEvent'), next.title, { max: 40 });
+      setFlaps($('#fIn'), countdown(next.ms), { gold: true });
+      $('#boardWhen').textContent = next.d === today ? 'Today' : next.d === tomorrow ? 'Tomorrow' : dayName(next.ms, true);
+      $('#boardFoot').innerHTML = `<span>Moves</span>` + next.pairs.map(p => `<span class="pair ${p === 'XAUUSD' ? 'gold' : ''}">${p}</span>`).join('') +
+        (next.forecast ? `<span style="margin-left:auto">Forecast ${esc(next.forecast)} · Previous ${esc(next.previous || '–')}</span>` : '');
+    }
+  } else if (boardFor !== 'none') {
+    boardFor = 'none';
+    setFlaps($('#fTime'), '--:--'); setFlaps($('#fCur'), '---'); setFlaps($('#fIn'), '--:--:--', { gold: true });
+    setFlaps($('#fEvent'), 'NO MORE HIGH IMPACT THIS WEEK', { max: 40 });
+    $('#boardWhen').textContent = ''; $('#boardFoot').innerHTML = '<span>The calendar for next week arrives at the weekend.</span>';
+  }
+  $('#board')._next = next;
+
+  // finding line
+  const todays = evs.filter(e => e.d === today), hi = todays.filter(e => e.impact === 'High'), left = todays.filter(e => e.ms > now);
+  $('#newsSub').innerHTML = todays.length
+    ? `<b>${hi.length} high</b> and <b>${todays.length - hi.length} medium</b> today for your pairs` +
+      (left.length ? `, ${left.length} still to come.` : ', all released.') +
+      (hi.some(e => e.cur === 'USD') ? ' <span class="neg">High impact USD today: gold will move.</span>' : '')
+    : 'No high or medium news today for your pairs.';
+
+  // tabs
+  $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.day === newsDay));
+  placeTabLine();
+
+  // rows
+  const list = evs.filter(e => newsDay === 'today' ? e.d === today : newsDay === 'tomorrow' ? e.d === tomorrow : e.d >= today);
+  if (!list.length) {
+    $('#newsRows').innerHTML = `<div class="empty in"><b>Clean charts.</b>No high or medium impact news for your pairs ${newsDay === 'tomorrow' ? 'tomorrow' : newsDay === 'today' ? 'today' : 'for the rest of the week'}.</div>`;
+  } else {
+    const byDay = {}; list.forEach(e => (byDay[e.d] ||= []).push(e));
+    let i = 0;
+    $('#newsRows').innerHTML = Object.entries(byDay).map(([d, l]) =>
+      (newsDay === 'week' ? `<div class="day">${d === today ? 'Today' : d === tomorrow ? 'Tomorrow' : dayName(l[0].ms, true)}</div>` : '') +
+      l.map(e => `<div class="ev ${e.impact} ${e.ms < now ? 'past' : ''} ${next && e.id === next.id ? 'next' : ''} in" style="animation-delay:${Math.min(i++, 12) * 30}ms">
+        <span class="t">${e.t}<small>${e.cur}</small></span><span class="c">${e.cur}</span><i class="imp" title="${e.impact} impact"></i>
+        <span><span class="title">${esc(e.title)}</span><span class="pairs">${e.pairs.join(' · ')}</span>
+          <span class="fp">${e.forecast ? 'Forecast ' + esc(e.forecast) + ' · ' : ''}${e.previous ? 'Prev ' + esc(e.previous) : ''}</span></span>
+        <span class="f">Forecast<b>${esc(e.forecast) || '–'}</b></span><span class="p">Previous<b>${esc(e.previous) || '–'}</b></span></div>`).join('')
+    ).join('');
+  }
+}
+function placeTabLine() {
+  const on = $(`.tabs button[data-day="${newsDay}"]`), line = $('.tab-line'), bar = $('.tabs');
+  if (!on || !bar.offsetWidth) return;
+  line.style.width = on.offsetWidth + 'px';
+  line.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+$$('.tabs button').forEach(b => b.addEventListener('click', () => { newsDay = b.dataset.day; ls.set('newsDay', newsDay); renderNews(); }));
+addEventListener('resize', () => { placeTabLine(); const c = $('#curve'); if (c._t && current === 'journal' && Math.abs(c.clientWidth - c._w) > 40) drawCurve(c._t, true); });
+setInterval(() => {
+  const n = $('#board')._next;
+  if (n && current === 'news') { if (n.ms <= Date.now()) { boardFor = null; renderNews(); } else setFlaps($('#fIn'), countdown(n.ms), { cycle: false, gold: true }); }
+}, 1000);
+
+/* ================================================================ COINS */
+let coinsData = null;
 async function loadCoins() {
-  const d = await api('coins');
-  const f = $('#filters');
-  for (const [k, v] of Object.entries(d.filters)) if (f.elements[k]) f.elements[k].value = v;
-  $('#coinMeta').textContent = `${d.chains.map(c => c === 'solana' ? 'Solana' : 'Ethereum').join(' + ')} · ` +
-    (d.status.at ? `scanned ${ago(d.status.at)}` : 'first scan running…') + (d.status.error ? ' · ⚠️ scan error' : '');
-  $('#coinList').innerHTML = d.coins.length ? d.coins.map(c => {
-    const chg = c.changeH1 == null ? '–' : `<span class="${c.changeH1 >= 0 ? 'pos' : 'neg'}">${c.changeH1 > 0 ? '+' : ''}${c.changeH1}%</span>`;
-    return `<div class="coin">
-      <div class="head">${c.icon ? `<img src="${esc(c.icon)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
-        <div><div class="name">${esc(c.symbol)} <span class="chain">${esc(c.name)}</span></div>
-        <div class="chain">${c.chain === 'solana' ? 'Solana' : 'Ethereum'} · found ${ago(c.at)} · ${c.ageHours}h old</div></div>
-        <span class="risk ${c.risk}">${c.risk.toUpperCase()}</span></div>
-      <div class="nums"><div><span>Liquidity</span><b>${money(c.liquidity)}</b></div><div><span>Vol 1h</span><b>${money(c.volumeH1)}</b></div>
-        <div><span>MCap</span><b>${money(c.marketCap)}</b></div><div><span>1h</span><b>${chg}</b></div></div>
-      <div class="reasons">${c.buysH1} buys / ${c.sellsH1} sells in 1h${c.reasons.length ? ' · ⚠️ ' + c.reasons.map(esc).join(', ') : ' · no red flags found'}</div>
-      <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Chart</a>
-        ${c.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join('')}
-        <button class="addr" data-copy="${esc(c.address)}">${esc(c.address.slice(0, 6))}…${esc(c.address.slice(-4))} copy</button></div>
-    </div>`;
-  }).join('') : `<div class="empty">No coins have passed the filters yet. New ones show up here (and on your phone) the moment they do.</div>`;
+  if (!coinsData) { $('#coinList').innerHTML = skeletonRows(5, true); $('#coinSub').innerHTML = '<span class="shimmer">Scanning new coins…</span>'; }
+  try { coinsData = await api('coins'); } catch (e) { if (!coinsData) $('#coinList').innerHTML = errorBox(e, 'loadCoins'); return; }
+  const d = coinsData, f = $('#filters');
+  for (const [k, v] of Object.entries(d.filters)) if (f.elements[k] && document.activeElement !== f.elements[k]) f.elements[k].value = v;
+  const chains = d.chains.map(c => c === 'solana' ? 'Solana' : 'Ethereum').join(' and ');
+  $('#coinSub').innerHTML = d.day && d.day.checked
+    ? `<b>${d.day.passed} of ${d.day.checked}</b> new ${chains} coins passed your filters and the safety checks in the last 24 hours. Last scan ${ago(d.status.at)}.`
+    : d.status.at ? `Watching ${chains}. Last scan ${ago(d.status.at)}.` : '<span class="shimmer">Scanning new coins…</span>';
+  const open = new Set($$('.coin.open').map(x => x.dataset.id));
+  $('#coinList').innerHTML = d.coins.length ? d.coins.map((c, i) => {
+    const flags = c.reasons.length ? c.reasons.map(r => `<li>${esc(r)}</li>`).join('') : '<li class="ok">No red flags found by the safety check</li>';
+    return `<div class="coin in ${open.has(c.id) ? 'open' : ''}" data-id="${esc(c.id)}" style="animation-delay:${Math.min(i, 10) * 30}ms">
+      <button class="coin-row" type="button" aria-expanded="${open.has(c.id)}">
+        <span class="id">${c.icon ? `<img src="${esc(c.icon)}" alt="" loading="lazy">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}
+          <span class="nm"><b>${esc(c.symbol)}</b><span>${esc(c.name)} · ${c.chain === 'solana' ? 'Solana' : 'Ethereum'} · found ${ago(c.at)}</span></span></span>
+        <span class="r">${c.ageHours}h</span><span class="r">${usd(c.liquidity)}</span><span class="r">${usd(c.volumeH1)}</span>
+        <span class="r">${c.buysH1} / ${c.sellsH1}</span><span class="r risk"><span class="pill ${c.risk}">${c.risk[0].toUpperCase() + c.risk.slice(1)}</span></span>
+        <span class="line2">${c.ageHours}h old · Liq ${usd(c.liquidity)} · Vol 1h ${usd(c.volumeH1)} · ${c.buysH1} buys / ${c.sellsH1} sells</span>
+      </button>
+      <div class="coin-more"><div><div class="inner">
+        <ul>${flags}${c.marketCap ? `<li class="ok">Market cap ${usd(c.marketCap)}${c.changeH1 != null ? `, ${pct(c.changeH1)} in 1h` : ''}</li>` : ''}</ul>
+        <div class="links"><a class="more" href="${esc(c.url)}" target="_blank" rel="noopener">Open chart <svg viewBox="0 0 24 24"><use href="#i-arrow"/></svg></a>
+          ${c.links.map(l => `<a class="more" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} <svg viewBox="0 0 24 24"><use href="#i-arrow"/></svg></a>`).join('')}
+          <button class="copy" type="button" data-copy="${esc(c.address)}"><span class="ic"><svg class="a" viewBox="0 0 24 24"><use href="#i-copy"/></svg><svg class="b" viewBox="0 0 24 24"><use href="#i-tick"/></svg></span>${esc(c.address.slice(0, 4))}…${esc(c.address.slice(-4))}</button></div>
+      </div></div></div></div>`;
+  }).join('') : `<div class="empty"><b>Nothing has passed yet.</b>Coins that clear your filters and the safety checks land here and on your phone the moment they do.</div>`;
 }
 $('#coinList').addEventListener('click', e => {
-  const b = e.target.closest('[data-copy]'); if (!b) return;
-  navigator.clipboard?.writeText(b.dataset.copy); b.textContent = 'copied ✓';
+  const cp = e.target.closest('.copy');
+  if (cp) {
+    navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast('Address copied')).catch(() => toast('Copy failed', 'err'));
+    cp.classList.add('done'); setTimeout(() => cp.classList.remove('done'), 1600); return;
+  }
+  const row = e.target.closest('.coin-row'); if (!row) return;
+  const c = row.parentElement; c.classList.toggle('open'); row.setAttribute('aria-expanded', c.classList.contains('open'));
 });
-$('#filterBtn').onclick = () => { $('#filters').hidden = !$('#filters').hidden; };
-$('#filters').onsubmit = async e => {
-  e.preventDefault();
-  await api('filters', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
-  $('#filters').hidden = true; loadCoins();
-};
-
-// ---------------------------------------------------------- journal
-async function loadJournal() {
-  const j = await api('journal'), t = j.trades || [];
-  const wins = t.filter(x => x.outcome === 'WIN'), losses = t.filter(x => x.outcome === 'LOSS');
-  const net = t.reduce((s, x) => s + x.pnl, 0);
-  const avg = a => a.length ? a.reduce((s, x) => s + x.pnl, 0) / a.length : 0;
-  const pct = n => `${n > 0 ? '+' : ''}${n.toFixed(2)}%`;
-  $('#stats').innerHTML = [
-    ['Trades', t.length], ['Win rate', t.length ? Math.round(wins.length / t.length * 100) + '%' : '–'],
-    ['Net', `<span class="${net >= 0 ? 'pos' : 'neg'}">${pct(net)}</span>`], ['Avg win / loss', `${avg(wins).toFixed(2)} / ${avg(losses).toFixed(2)}`],
-  ].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
-
-  const ins = [];
-  const tag = w => t.filter(x => x.psychology.toUpperCase().includes(w));
-  const fomo = tag('FOMO'), calm = t.filter(x => !x.psychology.toUpperCase().includes('FOMO'));
-  if (fomo.length) ins.push([fomo.reduce((s, x) => s + x.pnl, 0) < 0, `FOMO is on ${fomo.length} of ${t.length} trades. With FOMO: ${pct(fomo.reduce((s, x) => s + x.pnl, 0))}. Without: ${pct(calm.reduce((s, x) => s + x.pnl, 0))}.`]);
-  const over = losses.filter(x => x.pnl < -0.5);
-  if (over.length) ins.push([true, `${over.length} losses went past your 0.5% max risk rule (${over.map(x => x.pnl + '%').join(', ')}). Together: ${pct(over.reduce((s, x) => s + x.pnl, 0))}.`]);
-  const byPair = {};
-  t.forEach(x => { (byPair[x.pair] ||= { n: 0, pnl: 0 }); byPair[x.pair].n++; byPair[x.pair].pnl += x.pnl; });
-  const pairs = Object.entries(byPair).sort((a, b) => b[1].pnl - a[1].pnl);
-  if (pairs.length > 1) ins.push([false, `Best pair: ${pairs[0][0]} (${pct(pairs[0][1].pnl)}). Worst: ${pairs.at(-1)[0]} (${pct(pairs.at(-1)[1].pnl)}).`]);
-  const empty = t.filter(x => !x.setup).length;
-  if (empty) ins.push([false, `${empty} trades have no setup tagged.`]);
-  $('#insights').innerHTML = ins.map(([bad, s]) => `<div class="insight ${bad ? 'bad' : ''}">${esc(s)}</div>`).join('');
-
-  $('#trades').innerHTML = [...t].reverse().map(x => `<div class="tr">
-    <div class="p">${esc(x.pair)} ${esc(x.side)} ${x.chart ? `<a href="${esc(x.chart)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:400;font-size:12px">chart</a>` : ''}</div>
-    <div class="r ${x.pnl >= 0 ? 'pos' : 'neg'}">${pct(x.pnl)}</div>
-    <div class="d">${esc(x.date)} · ${esc(x.setup || 'no setup')}</div><div class="d" style="text-align:right">${esc(x.outcome)}</div>
-    <div class="d" style="grid-column:1/-1">${esc(x.psychology)}</div></div>`).join('') || '<div class="empty">No trades yet.</div>';
-  $('#journalMeta').textContent = j.at ? `${j.source === 'notion' ? 'Synced from Notion' : 'Saved copy (Notion not reachable)'} ${ago(j.at)} · syncs every 30 min` : '';
+const fBtn = $('#filterBtn'), fMenu = $('#filters');
+function menu(open) {
+  fMenu.classList.toggle('open', open); fBtn.setAttribute('aria-expanded', open);
+  fMenu.querySelectorAll('.field').forEach((f, i) => { f.style.transitionDelay = open ? `${60 + i * 30}ms` : '0ms'; });
 }
-$('#syncBtn').onclick = async () => { $('#syncBtn').textContent = 'Syncing…'; await api('journal/sync', { method: 'POST' }); $('#syncBtn').textContent = 'Sync Notion'; loadJournal(); };
+fBtn.addEventListener('click', e => { e.stopPropagation(); menu(!fMenu.classList.contains('open')); });
+document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) menu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
+fMenu.addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = fMenu.querySelector('button');
+  swapText(btn, 'Saving…');
+  try {
+    await api('filters', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(fMenu))) });
+    swapText(btn, 'Saved'); toast('Filters saved. New coins use them from the next scan.');
+    setTimeout(() => { menu(false); swapText(btn, 'Save filters'); }, 700);
+  } catch (err) { swapText(btn, 'Save filters'); toast(err.message, 'err'); }
+});
 
-// ---------------------------------------------------------- risk calculator (his own rules)
-const PIP_HINT = { GBPUSD: [10, '$10 for USD-quoted pairs'], AUDUSD: [10, '$10 for USD-quoted pairs'],
-  GBPJPY: [6.5, '≈ ¥1,000 ÷ USDJPY, check your broker'], EURAUD: [6.5, '≈ A$10 in USD, check your broker'],
-  XAUUSD: [10, 'per $0.10 move on 100 oz, check your broker'] };
+/* ================================================================ JOURNAL */
+async function loadJournal() {
+  if (!$('#kpis').children.length) $('#kpis').innerHTML = [1, 2, 3, 4].map(() => '<div><div class="sk" style="width:60%"></div><div class="sk" style="height:28px;margin-top:10px"></div></div>').join('');
+  let j; try { j = await api('journal'); } catch (e) { $('#kpis').innerHTML = errorBox(e, 'loadJournal'); return; }
+  const t = j.trades || [];
+  const sum = a => a.reduce((s, x) => s + x.pnl, 0);
+  const wins = t.filter(x => x.outcome === 'WIN'), losses = t.filter(x => x.outcome === 'LOSS');
+  const net = +sum(t).toFixed(2), fomo = t.filter(x => /fomo/i.test(x.psychology)), calm = t.filter(x => !/fomo/i.test(x.psychology));
+  const breaks = losses.filter(x => x.pnl < -0.5);
+  const avgW = wins.length ? sum(wins) / wins.length : 0, avgL = losses.length ? sum(losses) / losses.length : 0;
+
+  $('#jSub').innerHTML = t.length
+    ? (fomo.length ? `FOMO trades: <b class="${sum(fomo) < 0 ? 'neg' : 'pos'}">${pct(sum(fomo))}</b> across ${fomo.length}. Without FOMO: <b class="${sum(calm) < 0 ? 'neg' : 'pos'}">${pct(sum(calm))}</b> across ${calm.length}.` : '')
+      + (breaks.length ? ` ${breaks.length} losses went past your 0.5% risk rule.` : '')
+    : 'No trades in the journal yet.';
+
+  $('#kpis').innerHTML = `
+    <div class="kpi lead"><small>Net PnL, account %</small><b class="${net < 0 ? 'neg' : 'pos'}" id="kNet"></b><span>${t.length ? `${t[0].date} to ${t[t.length - 1].date}` : '–'}</span></div>
+    <div class="kpi"><small>Win rate</small><b id="kWin"></b><span>${wins.length} wins, ${losses.length} losses, ${t.length - wins.length - losses.length} breakeven</span></div>
+    <div class="kpi"><small>Average win</small><b class="pos" id="kAw"></b><span>per winning trade</span></div>
+    <div class="kpi"><small>Average loss</small><b class="neg" id="kAl"></b><span>per losing trade</span></div>`;
+  popIn($('#kNet'), net, pct); popIn($('#kWin'), t.length ? wins.length / t.length * 100 : 0, v => Math.round(v) + '%');
+  popIn($('#kAw'), avgW, pct); popIn($('#kAl'), avgL, pct);
+
+  drawCurve(t);
+  $('#trades').innerHTML = `<thead><tr><th>Date</th><th>Pair</th><th class="m">Setup</th><th class="m">Psychology</th><th class="r">Result</th></tr></thead><tbody>` +
+    [...t].reverse().map(x => `<tr><td class="d">${esc(x.date)}</td><td class="pr"><b>${esc(x.pair)}</b> <span class="dim">${esc(x.side)}</span></td>
+      <td class="m dim">${esc(x.setup) || '–'}</td>
+      <td class="m">${x.psychology.split(',').filter(Boolean).map(p => `<span class="tag ${/fomo/i.test(p) ? 'fomo' : ''}">${esc(p.trim())}</span>`).join('')}</td>
+      <td class="r ${x.pnl < 0 ? 'neg' : x.pnl > 0 ? 'pos' : ''}">${pct(x.pnl)}</td>
+      <td class="sub2">${esc(x.date)} · ${esc(x.setup) || 'No setup'} · ${esc(x.psychology)}</td></tr>`).join('') + '</tbody>';
+  $('#jMeta').textContent = j.at ? `${j.source === 'notion' ? 'Synced from Notion' : 'Saved copy, Notion not reachable'} ${ago(j.at)}. Syncs every 30 minutes.` : '';
+}
+function drawCurve(t, still) {
+  const el = $('#curve');
+  if (t.length < 2) { el.innerHTML = '<div class="empty">The curve appears after two trades.</div>'; return; }
+  el._t = t;
+  const W = Math.max(300, Math.round(el.clientWidth || 900)), H = W < 600 ? 210 : 260, L = 44, R = 12, T = 12, B = 30;
+  let run = 0; const pts = [{ v: 0, d: t[0].date, x: null }].concat(t.map(x => ({ v: (run += x.pnl), d: x.date, brk: x.pnl < -0.5, pnl: x.pnl })));
+  const lo = Math.min(0, ...pts.map(p => p.v)), hi = Math.max(0, ...pts.map(p => p.v));
+  const step = Math.max(1, Math.ceil((hi - lo) / 4)), y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step || step;
+  const X = i => L + i * (W - L - R) / (pts.length - 1), Y = v => T + (y1 - v) * (H - T - B) / (y1 - y0);
+  let g = '';
+  for (let v = y0; v <= y1 + 1e-9; v += step) g += `<line class="${v === 0 ? 'zero' : 'grid'}" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%</text>`;
+  const ticks = [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
+  ticks.forEach(i => { g += `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}">${pts[i].d.slice(5)}</text>`; });
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
+  const dots = pts.map((p, i) => p.brk ? `<circle class="brk" cx="${X(i)}" cy="${Y(p.v)}" r="5"><title>${p.d}: ${pct(p.pnl)}</title></circle>` : '').join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running PnL from ${pts[0].d} to ${pts[pts.length - 1].d}, ending at ${pct(run)}">${g}<path class="line" d="${d}"/>${dots}</svg>`;
+  el._w = el.clientWidth;
+  const path = el.querySelector('.line'); path.style.setProperty('--len', Math.ceil(path.getTotalLength()));
+  if (still) path.style.animation = 'none', path.style.strokeDashoffset = 0;
+}
+$('#syncBtn').addEventListener('click', async () => {
+  const b = $('#syncBtn'); b.disabled = true; swapText(b, 'Syncing…');
+  try { await api('journal/sync', { method: 'POST' }); swapText(b, 'Synced'); await loadJournal(); }
+  catch (e) { toast(e.message, 'err'); swapText(b, 'Sync Notion'); }
+  setTimeout(() => { swapText(b, 'Sync Notion'); b.disabled = false; }, 1400);
+});
+
+/* ================================================================ RISK */
+const PIP_USD = { GBPUSD: [10, 'About $10 a pip on a standard lot for USD-quoted pairs.'], AUDUSD: [10, 'About $10 a pip on a standard lot for USD-quoted pairs.'],
+  GBPJPY: [6.5, 'Roughly ¥1,000 per lot, so about $6.50. Check your broker for today’s value.'],
+  EURAUD: [6.5, 'A$10 per lot, so about $6.50. Check your broker for today’s value.'],
+  XAUUSD: [10, 'On 100 oz a $0.10 move is $10. Check how your broker counts pips on gold.'] };
 const CHECKS = [
-  'Stop is at a clear invalidation level',
-  'Lot size comes from the stop distance (this calculator)',
-  'Risk is 0.25–0.50% — no raising it to win back losses',
-  'Checked correlated open trades (e.g. GBPUSD + GBPJPY)',
-  'Still inside the prop firm limits, counting floating losses',
-  'Daily stop is set and not hit today',
-  'Room to the liquidity target for at least 1:2',
-  'No high-impact news in the next 15 min (News tab)',
-  'Not trading on FOMO',
+  'The stop sits at a clear invalidation level', 'Lot size comes from the stop distance, not a guess', 'Risk is 0.25 to 0.50%, no raising it to win back losses',
+  'Checked correlated open trades, such as GBPUSD with GBPJPY', 'Still inside the prop firm limits, counting floating losses', 'Daily stop is set and not hit today',
+  'Room to the liquidity target for at least 1:2', 'No high impact news in the next 15 minutes', 'Not trading on FOMO',
 ];
-$('#checklist').innerHTML = CHECKS.map((c, i) => `<li><input type="checkbox" id="c${i}"><label for="c${i}" style="margin:0;color:var(--text);font-size:14px">${c}</label></li>`).join('');
+const curSel = $('#curSel');
+curSel.innerHTML = CURRENCIES.map(c => `<option>${c}</option>`).join('');
+curSel.value = ls.get('cur') || REGION_CUR[region] || 'USD';
+const todayKey = 'checks-' + new Date().toISOString().slice(0, 10);
+const saved = JSON.parse(ls.get(todayKey) || '[]');
+$('#checklist').innerHTML = CHECKS.map((c, i) => `<li><label class="check"><input type="checkbox" data-i="${i}" ${saved.includes(i) ? 'checked' : ''}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="18" height="18" rx="4"/><path d="M5 10.5l3.2 3.2L15 6.5"/></svg><span>${c}</span></label></li>`).join('');
+function updateCount(celebrate) {
+  const boxes = $$('#checklist input'), n = boxes.filter(b => b.checked).length;
+  $('#checkCount').textContent = `${n} of ${boxes.length}`;
+  ls.set(todayKey, JSON.stringify(boxes.filter(b => b.checked).map(b => +b.dataset.i)));
+  if (celebrate && n === boxes.length) { confetti(celebrate); toast('All clear. Take the trade on your terms.'); }
+}
+$('#checklist').addEventListener('change', e => updateCount(e.target.checked ? e.target.closest('label') : null));
+updateCount();
 $('#calc').addEventListener('input', e => {
-  if (e.target.name === 'pair') $('#calc').elements.pip.value = PIP_HINT[e.target.value][0];
+  if (e.target.name === 'pair' && curSel.value === 'USD') $('#calc').elements.pip.value = PIP_USD[e.target.value][0];
+  if (e.target.name === 'cur') ls.set('cur', curSel.value);
   calc();
 });
 function calc() {
-  const f = $('#calc').elements, bal = +f.bal.value, pct = +f.pct.value, sl = +f.sl.value, pip = +f.pip.value;
-  $('#pipHint').textContent = '(' + PIP_HINT[f.pair.value][1] + ')';
-  const riskUsd = bal * pct / 100, lots = sl > 0 && pip > 0 ? riskUsd / (sl * pip) : 0;
-  const okRisk = pct >= 0.25 && pct <= 0.5;
-  $('#calcOut').innerHTML = `<div><span>Risk</span><b>$${riskUsd.toFixed(2)}</b></div>
-    <div><span>Lot size</span><b>${lots ? lots.toFixed(2) : '–'}</b></div>
-    <div><span>Target for 1:2</span><b>${sl ? (sl * 2).toFixed(1) + ' pips' : '–'}</b></div>
-    <div><span>Win at 1:2</span><b class="pos">$${(riskUsd * 2).toFixed(2)}</b></div>
-    <div class="full">${okRisk ? '✅ Inside your 0.25–0.50% rule.' : `<span class="neg">⚠️ ${pct}% is outside your 0.25–0.50% rule.</span>`}</div>`;
+  const f = $('#calc').elements, cur = curSel.value;
+  const bal = +f.bal.value, p = +f.pct.value, sl = +f.sl.value, pip = +f.pip.value;
+  $('#pipLabel').textContent = `Pip value per 1 lot, ${cur}`;
+  $('#pipHint').textContent = cur === 'USD' ? PIP_USD[f.pair.value][1] : `Enter what one pip on ${f.pair.value} is worth in ${cur} on your broker.`;
+  const risk = bal * p / 100, lots = sl > 0 && pip > 0 ? risk / (sl * pip) : 0;
+  countUp($('#oLots'), lots, v => v.toFixed(2), 500);
+  const big = innerWidth > 720, tpH = big ? 150 : 80, slH = sl > 0 ? (big ? 75 : 40) : 0;
+  $('#ladder').style.height = (tpH + slH) + 'px';
+  $('#lzTp').style.cssText = `top:0;height:${tpH}px`; $('#lzSl').style.cssText = `top:${tpH}px;height:${slH}px`;
+  $('#lzEntry').style.top = tpH + 'px';
+  $('#lbTp').style.top = (tpH / 2 - 10) + 'px'; $('#lbTp').querySelector('b').textContent = sl ? `+${(sl * 2).toFixed(1)} pips · ${money(risk * 2, cur)}` : '–';
+  $('#lbSl').style.top = (tpH + slH / 2 - 10) + 'px'; $('#lbSl').querySelector('b').textContent = sl ? `−${sl} pips · ${money(risk, cur)}` : '–';
+  const ok = p >= 0.25 && p <= 0.5;
+  $('#oVerdict').innerHTML = !p ? '' : ok ? `<span class="pos">Inside your 0.25 to 0.50% rule.</span>` : `<span class="neg">${p}% is outside your 0.25 to 0.50% rule.</span>`;
 }
 
-// ---------------------------------------------------------- push notifications
-const dlg = $('#notifDlg');
-const prefsKeys = ['digest', 'headsup', 'coin'];
+/* confetti: 50 particles in the brand colours, about 1.2s */
+function confetti(from) {
+  if (REDUCED) return;
+  const cv = $('#confetti'), ctx = cv.getContext('2d'), dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.scale(dpr, dpr);
+  const r = from.getBoundingClientRect(), ox = r.left + 10, oy = r.top + 10;
+  const cols = ['#d9a441', '#f2f2f3', '#44a282', '#e5566f'];
+  const ps = Array.from({ length: 50 }, () => ({ x: ox, y: oy, vx: (Math.random() - .3) * 9, vy: -Math.random() * 9 - 3, s: 4 + Math.random() * 4, c: cols[Math.random() * 4 | 0], a: Math.random() * 6, va: (Math.random() - .5) * .4 }));
+  const t0 = performance.now();
+  (function frame(t) {
+    const k = (t - t0) / 1200; ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (k >= 1) return;
+    ps.forEach(p => { p.vy += .35; p.x += p.vx; p.y += p.vy; p.a += p.va; ctx.save(); ctx.globalAlpha = 1 - k; ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); });
+    requestAnimationFrame(frame);
+  })(t0);
+}
+
+/* ================================================================ alerts sheet + push */
+const sheet = $('#sheet'), KINDS = ['digest', 'headsup', 'coin'];
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-prefsKeys.forEach(k => { const v = store.get('pref_' + k); if (v !== null) dlg.querySelector(`[name=${k}]`).checked = v === '1'; });
+KINDS.forEach(k => { sheet.querySelector(`[name=${k}]`).checked = ls.get('pref_' + k) !== '0'; });
+const tzSel = $('#tzSel');
+const zones = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [tzAuto]);
+tzSel.innerHTML = `<option value="">Automatic (${tzAuto.replace(/_/g, ' ')})</option>` + zones.map(z => `<option value="${z}">${z.replace(/_/g, ' ')}</option>`).join('');
+tzSel.value = ls.get('tz') || '';
+tzSel.addEventListener('change', () => { ls.set('tz', tzSel.value); TZ = tzSel.value || tzAuto; boardFor = null; renderNews(); toast('Times now show in ' + TZ.replace(/_/g, ' ')); });
 
 async function pushState() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return isIOS && !standalone ? 'ios' : 'unsupported';
   const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
   return sub && Notification.permission === 'granted' ? 'on' : Notification.permission === 'denied' ? 'denied' : 'off';
 }
-async function refreshBell() {
+async function refreshPush() {
   const s = await pushState();
-  $('#bell').classList.toggle('on', s === 'on');
-  $('#notifState').textContent = { on: '✅ Notifications are on for this device.', off: 'Notifications are off on this device.',
-    denied: 'Notifications are blocked. Allow them for this site in your phone settings.',
-    ios: 'Install the app first (see below).', unsupported: 'This browser can’t do push notifications. Try Chrome.' }[s];
+  $('#bell').classList.toggle('off', s !== 'on');
+  const ps = $('#pushState'); ps.classList.toggle('on', s === 'on');
+  $('#pushText').textContent = { on: 'Alerts are on for this device.', off: 'Alerts are off on this device.', denied: 'Alerts are blocked. Allow notifications for this site in your phone settings.',
+    ios: 'Add Edge to your home screen first.', unsupported: 'This browser cannot show alerts. Try Chrome.' }[s];
   $('#iosHint').hidden = !(isIOS && !standalone);
-  $('#enablePush').textContent = s === 'on' ? 'Save' : 'Turn on';
+  swapText($('#enablePush'), s === 'on' ? 'Save' : 'Turn on');
+  return s;
 }
-$('#bell').onclick = () => { refreshBell(); dlg.showModal(); };
-$('#closeDlg').onclick = () => dlg.close();
-$('#enablePush').onclick = async () => {
+$('#bell').addEventListener('click', () => { refreshPush(); sheet.showModal(); });
+sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
+$('#enablePush').addEventListener('click', async () => {
+  const b = $('#enablePush'); swapText(b, 'Turning on…');
   try {
-    if (await Notification.requestPermission() !== 'granted') return refreshBell();
+    if (await Notification.requestPermission() !== 'granted') { refreshPush(); return; }
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
@@ -219,17 +470,58 @@ $('#enablePush').onclick = async () => {
       const raw = atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4));
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
     }
-    const prefs = Object.fromEntries(prefsKeys.map(k => [k, dlg.querySelector(`[name=${k}]`).checked]));
-    prefsKeys.forEach(k => store.set('pref_' + k, prefs[k] ? '1' : '0'));
+    const prefs = Object.fromEntries(KINDS.map(k => [k, sheet.querySelector(`[name=${k}]`).checked]));
+    KINDS.forEach(k => ls.set('pref_' + k, prefs[k] ? '1' : '0'));
     await api('push/subscribe', { method: 'POST', body: JSON.stringify({ sub, prefs }) });
-  } catch (e) { alert('Could not turn on notifications: ' + e.message); }
-  refreshBell();
-};
-$('#testPush').onclick = () => api('push/test', { method: 'POST' });
+    const ps = $('#pushState'); ps.classList.remove('on'); void ps.offsetWidth;
+    await refreshPush(); toast('Alerts saved');
+  } catch (e) { toast('Could not turn on alerts: ' + e.message, 'err'); refreshPush(); }
+});
+$('#testPush').addEventListener('click', async () => {
+  const b = $('#testPush'); b.disabled = true; swapText(b, 'Sending…');
+  try { await api('push/test', { method: 'POST' }); swapText(b, 'Sent'); } catch (e) { toast(e.message, 'err'); swapText(b, 'Send test'); }
+  setTimeout(() => { swapText(b, 'Send test'); b.disabled = false; }, 1800);
+});
 
-// ---------------------------------------------------------- start
+/* ================================================================ shared states */
+function skeletonRows(n, coin) {
+  return Array.from({ length: n }, (_, i) => `<div style="display:grid;grid-template-columns:${coin ? '28px 1fr 80px' : '56px 1fr 90px'};gap:14px;align-items:center;min-height:${coin ? 56 : 42}px;border-bottom:1px solid var(--border)">
+    <div class="sk" ${coin ? 'style="height:28px;border-radius:50%"' : ''}></div><div class="sk" style="width:${55 + (i * 17) % 35}%"></div><div class="sk"></div></div>`).join('');
+}
+function errorBox(e, fn) { return `<div class="empty"><b>Could not load this.</b>${esc(e.message)}. <button class="more" type="button" onclick="${fn}()">Try again <svg viewBox="0 0 24 24"><use href="#i-arrow"/></svg></button></div>`; }
+
+/* ================================================================ desktop-only movement */
+if (FINE) {
+  const ring = $('.ring'); let rx = -100, ry = -100, tx = -100, ty = -100;
+  document.addEventListener('mousemove', e => { tx = e.clientX; ty = e.clientY; ring.style.opacity = 1;
+    ring.classList.toggle('big', !!e.target.closest('a,button,select,input,label.check,.coin-row')); }, { passive: true });
+  document.addEventListener('mouseleave', () => { ring.style.opacity = 0; });
+  (function loop() { rx += (tx - rx) * .22; ry += (ty - ry) * .22; ring.style.transform = `translate(${rx}px,${ry}px)`; requestAnimationFrame(loop); })();
+
+  $$('.tilt').forEach(card => {
+    card.addEventListener('mousemove', e => {
+      const r = card.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+      card.style.transition = 'transform .08s linear';
+      card.style.transform = `perspective(800px) rotateX(${(.5 - py) * 8}deg) rotateY(${(px - .5) * 8}deg)`;
+      card.style.setProperty('--gx', px * 100 + '%'); card.style.setProperty('--gy', py * 100 + '%');
+    });
+    card.addEventListener('mouseleave', () => { card.style.transition = 'transform .5s cubic-bezier(.34,1.56,.64,1)'; card.style.transform = ''; });
+  });
+
+  document.addEventListener('mousemove', e => {
+    $$('.btn').forEach(b => {
+      const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = Math.hypot(e.clientX - cx, e.clientY - cy);
+      b.style.translate = d < 80 ? `${(e.clientX - cx) * .12}px ${(e.clientY - cy) * .2}px` : '';
+    });
+  }, { passive: true });
+
+  const bar = $('.progress i');
+  addEventListener('scroll', () => { const h = document.documentElement.scrollHeight - innerHeight; bar.style.transform = `scaleX(${h > 0 ? scrollY / h : 0})`; }, { passive: true });
+}
+
+/* ================================================================ start */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
-show();
-refreshBell();
-setInterval(() => { if (!document.hidden) show(); }, 60000);   // keep the open tab fresh
-document.addEventListener('visibilitychange', () => { if (!document.hidden) show(); });
+route();
+refreshPush();
+setInterval(() => { if (!document.hidden && current !== 'risk') route(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) route(); });

@@ -1,27 +1,52 @@
 # Edge
 
-Installable web app (PWA) for forex news, memecoin alerts, journal stats and a risk calculator, with push notifications. Runs on Vercel.
+A trading desk in your pocket: forex news on a departures board, safety-checked new memecoins, your journal stats and a lot-size calculator, with push alerts.
 
-## How it runs
-- `public/`: the app (installable, works offline, shows push notifications)
-- `api/main.js` → `lib/core.js`: every `/api/*` route
-- `/api/tick`: refreshes news (hourly), syncs the Notion journal (every 30 min), scans DexScreener for new Solana/ETH coins, and sends due notifications. It needs to be called **every minute** by an external pinger (cron-job.org), because Vercel's free plan only runs its own cron jobs about once a day. The 3 Vercel crons in `vercel.json` are a fallback for the daily digests.
-- State lives in Upstash Redis (Vercel Marketplace, free tier).
+**Live:** [edgetrade-zeta.vercel.app](https://edgetrade-zeta.vercel.app) (passcode protected)
 
-## Environment variables
-| Name | Notes |
-|---|---|
-| `APP_PASSCODE` | Required. Asked once on each device. |
-| `CRON_SECRET` | Required. The pinger calls `/api/tick?key=<CRON_SECRET>`; Vercel crons send it automatically. |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Added automatically when Upstash Redis is connected. |
-| `VAPID_SUBJECT` | `mailto:` address for push. Push keys are generated once and kept in Redis. |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Optional Telegram backup for every alert. |
-| `TIMEZONE`, `DIGEST_TIMES`, `CURRENCIES`, `IMPACTS`, `HEADS_UP_MINUTES`, `CHAINS` | Defaults: Africa/Lagos, 07:00,13:00,21:00, USD,GBP,JPY,AUD,EUR, High,Medium, 15, solana,ethereum |
+![Vercel](https://img.shields.io/badge/deployed%20on-Vercel-000?logo=vercel)
+![Node](https://img.shields.io/badge/node-%3E%3D20-3c873a?logo=node.js&logoColor=white)
+![PWA](https://img.shields.io/badge/installable-PWA-d9a441)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-## Local
-`npm install` then `npm run mock` (fake data) or `npm run dev`.
+![News board](docs/desktop-news.png)
 
-## Known limits
-- Investing.com is not a source (no public API). Forex Factory covers the same events.
-- Coins appear once they have a DexScreener page and trading, not at the launch second. Early celebrity launches need the X feed (next phase).
-- The Notion sync uses Notion's unofficial public-page API; if it fails, the last good copy stays.
+| Journal | Risk | Phone |
+|---|---|---|
+| ![Journal](docs/desktop-journal.png) | ![Risk](docs/desktop-risk.png) | ![Phone](docs/phone-news.png) |
+
+## What it does
+
+- **News.** High and medium impact releases for USD, GBP, JPY, AUD and EUR from Forex Factory, tagged with the pairs they move (XAUUSD, GBPUSD, GBPJPY, AUDUSD, EURAUD). The next high-impact release flips onto a split-flap board with a live countdown. Digests go out at 07:00, 13:00 and 21:00, plus a warning 15 minutes before each high-impact release.
+- **Coins.** New Solana and Ethereum tokens from DexScreener, filtered on liquidity, age, volume and buys, then checked with RugCheck (Solana) or GoPlus (Ethereum). Honeypots, frozen mints and high taxes are dropped. Each one that passes is pushed the moment it does.
+- **Journal.** Syncs a public Notion trading journal every 30 minutes: net PnL, win rate, the cost of FOMO trades and every loss that broke the risk rule, on a running PnL chart.
+- **Risk.** Lot size from balance, risk % and stop distance, with the stop and the 1:2 target drawn to scale and a pre-trade checklist.
+
+Times follow the device's time zone and the account currency follows its region; both can be changed in the app.
+
+## Stack
+
+Plain HTML, CSS and JavaScript, no build step. One Vercel function (`api/main.js` → `lib/core.js`) serves the API and runs the scheduled tick. State lives in Upstash Redis. Push uses the Web Push protocol (`web-push`).
+
+## Run it locally
+
+```bash
+npm install
+npm run mock     # sample data, no network needed
+npm run dev      # live feeds
+```
+
+Open http://localhost:3000.
+
+## Deploy
+
+1. Import the repo on Vercel.
+2. Connect an Upstash Redis store (adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`).
+3. Set `APP_PASSCODE`, `CRON_SECRET` and `VAPID_SUBJECT` (`mailto:you@example.com`).
+4. Point an external scheduler (for example cron-job.org) at `/api/tick?key=<CRON_SECRET>` every minute. The Vercel cron jobs in `vercel.json` only cover the three daily digests on the free plan.
+
+Optional settings: `TIMEZONE`, `DIGEST_TIMES`, `CURRENCIES`, `IMPACTS`, `HEADS_UP_MINUTES`, `CHAINS`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTION_SITE`, `NOTION_COLLECTION_ID`, `NOTION_VIEW_ID`.
+
+## License
+
+MIT
