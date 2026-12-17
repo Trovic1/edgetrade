@@ -45,7 +45,7 @@ Open http://localhost:3000.
 3. Set `CRON_SECRET` and `VAPID_SUBJECT` (`mailto:you@example.com`).
 4. Point an external scheduler (for example cron-job.org) at `/api/tick?key=<CRON_SECRET>` every minute. The Vercel cron jobs in `vercel.json` only cover the three daily digests on the free plan.
 
-Optional settings: `SESSION_SECRET` (generated and stored if unset), `DIGEST_TIMES`, `CURRENCIES`, `IMPACTS`, `HEADS_UP_MINUTES`, `CHAINS`, `TELEGRAM_BOT_TOKEN`.
+Optional settings: `SESSION_SECRET` (generated and stored if unset), `DIGEST_TIMES`, `IMPACTS`, `HEADS_UP_MINUTES`, `CHAINS`.
 
 ## License
 
