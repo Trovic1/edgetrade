@@ -2,7 +2,7 @@
 
 A trading desk in your pocket: forex news on a departures board, safety-checked new memecoins, your journal stats and a lot-size calculator, with push alerts.
 
-**Live:** [edgetrade-zeta.vercel.app](https://edgetrade-zeta.vercel.app) (passcode protected)
+**Live:** [edgetrade-zeta.vercel.app](https://edgetrade-zeta.vercel.app)
 
 ![Vercel](https://img.shields.io/badge/deployed%20on-Vercel-000?logo=vercel)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-3c873a?logo=node.js&logoColor=white)
@@ -42,7 +42,7 @@ Open http://localhost:3000.
 
 1. Import the repo on Vercel.
 2. Connect an Upstash Redis store (adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`).
-3. Set `APP_PASSCODE`, `CRON_SECRET` and `VAPID_SUBJECT` (`mailto:you@example.com`).
+3. Set `CRON_SECRET` and `VAPID_SUBJECT` (`mailto:you@example.com`).
 4. Point an external scheduler (for example cron-job.org) at `/api/tick?key=<CRON_SECRET>` every minute. The Vercel cron jobs in `vercel.json` only cover the three daily digests on the free plan.
 
 Optional settings: `TIMEZONE`, `DIGEST_TIMES`, `CURRENCIES`, `IMPACTS`, `HEADS_UP_MINUTES`, `CHAINS`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTION_SITE`, `NOTION_COLLECTION_ID`, `NOTION_VIEW_ID`.

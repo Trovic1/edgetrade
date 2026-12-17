@@ -291,12 +291,6 @@ h3{font-size:14px;font-weight:600;margin:22px 0 10px}
 .credit::after{content:"";position:absolute;inset:0;transform:translateX(-120%);background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.14) 50%,transparent 70%);animation:shine 3.6s ease-in-out infinite}
 @keyframes shine{60%,100%{transform:translateX(120%)}}
 
-/* ---------- gate ---------- */
-.gate{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:var(--ground)}
-.gate-box{width:min(340px,100%)}
-.gate-box h1{margin:16px 0 4px}
-.gate-box p{color:var(--muted);margin:0 0 22px}
-.gate-box .btn{width:100%}
 
 /* ---------- desktop extras ---------- */
 .progress{position:fixed;left:0;right:0;top:0;height:2px;z-index:40;pointer-events:none}

@@ -31,38 +31,12 @@ const usd = n => n == null ? '–' : '$' + (n >= 1e9 ? (n / 1e9).toFixed(1) + 'B
 const pct = n => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
 const ago = ms => { const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`; };
 
-/* ================================================================ api + passcode gate */
-let gateWaiters = [];
+/* ================================================================ api */
 async function api(path, opts = {}) {
-  const r = await fetch('/api/' + path, { ...opts, headers: { 'content-type': 'application/json', 'x-passcode': ls.get('pass') || '', ...(opts.headers || {}) } });
-  if (r.status === 401) { await openGate(); return api(path, opts); }
+  const r = await fetch('/api/' + path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`);
   return r.json();
 }
-function openGate() {
-  $('#gate').hidden = false;
-  setTimeout(() => $('#pass').focus(), 50);
-  return new Promise(res => gateWaiters.push(res));
-}
-$('#gateForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const form = e.target, btn = form.querySelector('button'), val = $('#pass').value.trim();
-  if (!val) return fail('Type your passcode first.');
-  swapText(btn, 'Checking…'); btn.disabled = true;
-  const r = await fetch('/api/news', { headers: { 'x-passcode': val } }).catch(() => null);
-  btn.disabled = false;
-  if (!r || r.status === 401) { swapText(btn, 'Open'); return fail(r ? 'That passcode is wrong.' : 'No connection. Try again.'); }
-  ls.set('pass', val);
-  swapText(btn, 'Open');
-  $('#gate').hidden = true;
-  gateWaiters.splice(0).forEach(f => f());
-  function fail(msg) {
-    const f = form.querySelector('.field');
-    f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake', 'bad');
-    $('#gateErr').textContent = msg; $('#gateErr').classList.add('show');
-  }
-});
-$('#pass').addEventListener('input', () => { $('#gateErr').classList.remove('show'); $('#pass').closest('.field').classList.remove('bad'); });
 
 /* ================================================================ small motion helpers */
 function swapText(btn, text) {
