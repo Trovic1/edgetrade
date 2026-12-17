@@ -1,18 +1,22 @@
 {
   "name": "edge-trading-app",
   "version": "1.0.0",
-  "description": "Kenny trading app: forex news, memecoin alerts, journal, risk calculator",
+  "description": "Forex news board, safety-checked memecoins, journal and risk calculator with passkey accounts and push alerts",
   "main": "lib/core.js",
   "scripts": {
     "dev": "node dev.js",
     "mock": "MOCK=1 node dev.js"
   },
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
+    "@simplewebauthn/server": "^13.3.3",
     "web-push": "^3.6.7"
   },
   "engines": {
     "node": ">=20"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@simplewebauthn/browser": "^13.3.0"
+  }
 }

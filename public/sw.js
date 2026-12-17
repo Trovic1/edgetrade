@@ -1,6 +1,6 @@
 // Service worker: makes the app installable, caches the shell, shows push notifications.
-const CACHE = 'edge-v3';
-const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png'];
+const CACHE = 'edge-v4';
+const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/vendor/webauthn.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

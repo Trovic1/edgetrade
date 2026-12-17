@@ -34,9 +34,63 @@ const ago = ms => { const s = Math.round((Date.now() - ms) / 1000); return s < 6
 /* ================================================================ api */
 async function api(path, opts = {}) {
   const r = await fetch('/api/' + path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
+  if (r.status === 401 && !path.startsWith('auth/')) { await signedOut(); return api(path, opts); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`);
   return r.json();
 }
+
+/* ================================================================ passkey accounts */
+let me = null, waiting = [];
+const W = window.SimpleWebAuthnBrowser;
+function signedOut() {
+  me = null; $('#welcome').hidden = false; document.body.classList.add('out');
+  setTimeout(() => $('#name').focus(), 60);
+  return new Promise(r => waiting.push(r));
+}
+function signedIn(user) {
+  me = user; $('#welcome').hidden = true; document.body.classList.remove('out');
+  if (!ls.get('tz') && me.tz) TZ = me.tz;
+  fillMe(); waiting.splice(0).forEach(f => f());
+}
+function authFail(msg, el) {
+  const f = el || $('#signupForm .field');
+  f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
+  $('#authErr').textContent = msg; $('#authErr').classList.add('show');
+}
+function passkeyError(e) {
+  if (e.name === 'NotAllowedError' || e.name === 'AbortError') return 'Cancelled. Try again when you are ready.';
+  if (e.name === 'InvalidStateError') return 'This device already has an Edge passkey. Use Sign in instead.';
+  return e.message || 'Something went wrong.';
+}
+$('#signupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button'), name = $('#name').value.trim();
+  $('#authErr').classList.remove('show');
+  if (!name) { $('#signupForm .field').classList.add('bad'); return authFail('Type your name first.'); }
+  if (!W?.browserSupportsWebAuthn()) return authFail('This browser cannot use passkeys. Try Chrome or Safari.');
+  btn.disabled = true; swapText(btn, 'Creating…');
+  try {
+    const optionsJSON = await api('auth/register/options', { method: 'POST', body: JSON.stringify({ name, tz: tzAuto }) });
+    const att = await W.startRegistration({ optionsJSON });
+    const user = await api('auth/register/verify', { method: 'POST', body: JSON.stringify(att) });
+    swapText(btn, 'Done'); confetti(btn); signedIn(user); toast(`Welcome, ${user.name}. Pick your pairs and turn alerts on.`);
+    setTimeout(() => { $('#bell').click(); }, 700);
+  } catch (err) { authFail(passkeyError(err)); }
+  btn.disabled = false; setTimeout(() => swapText(btn, 'Create account'), 600);
+});
+$('#signinBtn').addEventListener('click', async () => {
+  const btn = $('#signinBtn'); $('#authErr').classList.remove('show');
+  if (!W?.browserSupportsWebAuthn()) return authFail('This browser cannot use passkeys. Try Chrome or Safari.', btn);
+  btn.disabled = true; swapText(btn, 'Waiting for your passkey…');
+  try {
+    const optionsJSON = await api('auth/login/options', { method: 'POST' });
+    const asr = await W.startAuthentication({ optionsJSON });
+    signedIn(await api('auth/login/verify', { method: 'POST', body: JSON.stringify(asr) }));
+    toast(`Welcome back, ${me.name}`);
+  } catch (err) { authFail(passkeyError(err), btn); }
+  btn.disabled = false; swapText(btn, 'Sign in with a passkey');
+});
+$('#name').addEventListener('input', () => { $('#authErr').classList.remove('show'); $('#signupForm .field').classList.remove('bad'); });
 
 /* ================================================================ small motion helpers */
 function swapText(btn, text) {
@@ -187,8 +241,8 @@ function renderNews() {
   $('#newsSub').innerHTML = todays.length
     ? `<b>${hi.length} high</b> and <b>${todays.length - hi.length} medium</b> today for your pairs` +
       (left.length ? `, ${left.length} still to come.` : ', all released.') +
-      (hi.some(e => e.cur === 'USD') ? ' <span class="neg">High impact USD today: gold will move.</span>' : '')
-    : 'No high or medium news today for your pairs.';
+      (hi.some(e => e.cur === 'USD') && me?.pairs.includes('XAUUSD') ? ' <span class="neg">High impact USD today: gold will move.</span>' : '')
+    : `No high or medium news today for ${me?.pairs.length ? me.pairs.join(', ') : 'your pairs'}.`;
 
   // tabs
   $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.day === newsDay));
@@ -286,6 +340,9 @@ fMenu.addEventListener('submit', async e => {
 async function loadJournal() {
   if (!$('#kpis').children.length) $('#kpis').innerHTML = [1, 2, 3, 4].map(() => '<div><div class="sk" style="width:60%"></div><div class="sk" style="height:28px;margin-top:10px"></div></div>').join('');
   let j; try { j = await api('journal'); } catch (e) { $('#kpis').innerHTML = errorBox(e, 'loadJournal'); return; }
+  const none = !!j.none;
+  $('#connect').hidden = !none; ['#kpis', '#curvePanel', '#tradesTitle', '#tradesWrap', '#syncBtn'].forEach(x => { $(x).hidden = none; });
+  if (none) { $('#jSub').textContent = 'Connect your Notion journal to see your win rate, your FOMO cost and your rule breaks.'; $('#jMeta').textContent = ''; return; }
   const t = j.trades || [];
   const sum = a => a.reduce((s, x) => s + x.pnl, 0);
   const wins = t.filter(x => x.outcome === 'WIN'), losses = t.filter(x => x.outcome === 'LOSS');
@@ -343,6 +400,7 @@ $('#syncBtn').addEventListener('click', async () => {
 });
 
 /* ================================================================ RISK */
+const pipFor = p => PIP_USD[p] || (p.endsWith('USD') ? [10, 'About $10 a pip on a standard lot for USD-quoted pairs.'] : [10, `Check what one pip on ${p} is worth on your broker today and enter it here.`]);
 const PIP_USD = { GBPUSD: [10, 'About $10 a pip on a standard lot for USD-quoted pairs.'], AUDUSD: [10, 'About $10 a pip on a standard lot for USD-quoted pairs.'],
   GBPJPY: [6.5, 'Roughly ¥1,000 per lot, so about $6.50. Check your broker for today’s value.'],
   EURAUD: [6.5, 'A$10 per lot, so about $6.50. Check your broker for today’s value.'],
@@ -367,7 +425,7 @@ function updateCount(celebrate) {
 $('#checklist').addEventListener('change', e => updateCount(e.target.checked ? e.target.closest('label') : null));
 updateCount();
 $('#calc').addEventListener('input', e => {
-  if (e.target.name === 'pair' && curSel.value === 'USD') $('#calc').elements.pip.value = PIP_USD[e.target.value][0];
+  if (e.target.name === 'pair' && curSel.value === 'USD') $('#calc').elements.pip.value = pipFor(e.target.value)[0];
   if (e.target.name === 'cur') ls.set('cur', curSel.value);
   calc();
 });
@@ -375,7 +433,7 @@ function calc() {
   const f = $('#calc').elements, cur = curSel.value;
   const bal = +f.bal.value, p = +f.pct.value, sl = +f.sl.value, pip = +f.pip.value;
   $('#pipLabel').textContent = `Pip value per 1 lot, ${cur}`;
-  $('#pipHint').textContent = cur === 'USD' ? PIP_USD[f.pair.value][1] : `Enter what one pip on ${f.pair.value} is worth in ${cur} on your broker.`;
+  $('#pipHint').textContent = cur === 'USD' ? pipFor(f.pair.value)[1] : `Enter what one pip on ${f.pair.value} is worth in ${cur} on your broker.`;
   const risk = bal * p / 100, lots = sl > 0 && pip > 0 ? risk / (sl * pip) : 0;
   countUp($('#oLots'), lots, v => v.toFixed(2), 500);
   const big = innerWidth > 720, tpH = big ? 150 : 80, slH = sl > 0 ? (big ? 75 : 40) : 0;
@@ -407,14 +465,62 @@ function confetti(from) {
 
 /* ================================================================ alerts sheet + push */
 const sheet = $('#sheet'), KINDS = ['digest', 'headsup', 'coin'];
+function fillMe() {
+  if (!me) return;
+  $('#meName').textContent = me.name; $('#meAvatar').textContent = me.name[0].toUpperCase();
+  $('#meSub').textContent = me.devices ? `Alerts go to ${me.devices} device${me.devices > 1 ? 's' : ''}` : 'No device gets alerts yet';
+  KINDS.forEach(k => { sheet.querySelector(`[name=${k}]`).checked = me.prefs[k] !== false; });
+  $('#pairChips').innerHTML = me.allPairs.map(p => `<button type="button" class="chip" aria-pressed="${me.pairs.includes(p)}" data-p="${p}">${p}</button>`).join('');
+  if (document.activeElement !== $('#notionUrl')) $('#notionUrl').value = me.notionUrl;
+  const sel = $('#calc').elements.pair, keep = sel.value;
+  sel.innerHTML = (me.pairs.length ? me.pairs : me.allPairs).map(p => `<option>${p}</option>`).join('');
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  tzSel.value = ls.get('tz') || '';
+}
+let pairTimer;
+$('#pairChips').addEventListener('click', e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true');
+  clearTimeout(pairTimer);
+  pairTimer = setTimeout(async () => {
+    const pairs = $$('#pairChips .chip[aria-pressed=true]').map(x => x.dataset.p);
+    try { me = await api('me', { method: 'POST', body: JSON.stringify({ pairs }) }); news = null; boardFor = null; fillMe(); toast('Pairs saved'); if (current === 'news') loadNews(); }
+    catch (err) { toast(err.message, 'err'); }
+  }, 600);
+});
+KINDS.forEach(k => sheet.querySelector(`[name=${k}]`).addEventListener('change', async e => {
+  try { me = await api('me', { method: 'POST', body: JSON.stringify({ prefs: { [k]: e.target.checked } }) }); } catch (err) { toast(err.message, 'err'); }
+}));
+async function saveNotion(url, btn, errEl) {
+  errEl.classList.remove('show'); swapText(btn, 'Checking…'); btn.disabled = true;
+  try {
+    me = await api('me', { method: 'POST', body: JSON.stringify({ notionUrl: url.trim() }) });
+    swapText(btn, url.trim() ? 'Connected' : 'Removed'); toast(url.trim() ? 'Journal connected' : 'Journal link removed'); fillMe();
+    if (current === 'journal') loadJournal();
+  } catch (err) {
+    errEl.textContent = err.message; errEl.classList.add('show');
+    const f = btn.parentElement.querySelector('input') || $('#notionUrl'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
+  }
+  btn.disabled = false; setTimeout(() => swapText(btn, btn.id === 'notionSave' ? 'Save link' : 'Connect'), 1200);
+}
+$('#notionSave').addEventListener('click', () => saveNotion($('#notionUrl').value, $('#notionSave'), $('#notionErr')));
+$('#connect').addEventListener('submit', e => { e.preventDefault(); saveNotion($('#connectUrl').value, $('#connect button'), $('#connectErr')); });
+$('#signOut').addEventListener('click', async () => {
+  try {
+    const reg = await navigator.serviceWorker?.ready, sub = await reg?.pushManager?.getSubscription();
+    if (sub) { await api('push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {}); await sub.unsubscribe(); }
+  } catch {}
+  await fetch('/api/auth/logout', { method: 'POST' });
+  sheet.close(); news = null; coinsData = null; boardFor = null; $('#kpis').innerHTML = '';
+  signedOut().then(route);
+});
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-KINDS.forEach(k => { sheet.querySelector(`[name=${k}]`).checked = ls.get('pref_' + k) !== '0'; });
 const tzSel = $('#tzSel');
 const zones = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [tzAuto]);
 tzSel.innerHTML = `<option value="">Automatic (${tzAuto.replace(/_/g, ' ')})</option>` + zones.map(z => `<option value="${z}">${z.replace(/_/g, ' ')}</option>`).join('');
 tzSel.value = ls.get('tz') || '';
-tzSel.addEventListener('change', () => { ls.set('tz', tzSel.value); TZ = tzSel.value || tzAuto; boardFor = null; renderNews(); toast('Times now show in ' + TZ.replace(/_/g, ' ')); });
+tzSel.addEventListener('change', () => { ls.set('tz', tzSel.value); TZ = tzSel.value || tzAuto; boardFor = null; renderNews(); api('me', { method: 'POST', body: JSON.stringify({ tz: TZ }) }).catch(() => {}); toast('Times now show in ' + TZ.replace(/_/g, ' ')); });
 
 async function pushState() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return isIOS && !standalone ? 'ios' : 'unsupported';
@@ -425,7 +531,7 @@ async function refreshPush() {
   const s = await pushState();
   $('#bell').classList.toggle('off', s !== 'on');
   const ps = $('#pushState'); ps.classList.toggle('on', s === 'on');
-  $('#pushText').textContent = { on: 'Alerts are on for this device.', off: 'Alerts are off on this device.', denied: 'Alerts are blocked. Allow notifications for this site in your phone settings.',
+  $('#pushText').textContent = { on: 'Alerts are on for this device, for you only.', off: 'Alerts are off on this device.', denied: 'Alerts are blocked. Allow notifications for this site in your phone settings.',
     ios: 'Add Edge to your home screen first.', unsupported: 'This browser cannot show alerts. Try Chrome.' }[s];
   $('#iosHint').hidden = !(isIOS && !standalone);
   swapText($('#enablePush'), s === 'on' ? 'Save' : 'Turn on');
@@ -445,15 +551,14 @@ $('#enablePush').addEventListener('click', async () => {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
     }
     const prefs = Object.fromEntries(KINDS.map(k => [k, sheet.querySelector(`[name=${k}]`).checked]));
-    KINDS.forEach(k => ls.set('pref_' + k, prefs[k] ? '1' : '0'));
-    await api('push/subscribe', { method: 'POST', body: JSON.stringify({ sub, prefs }) });
+    me = await api('push/subscribe', { method: 'POST', body: JSON.stringify({ sub, prefs }) }); fillMe();
     const ps = $('#pushState'); ps.classList.remove('on'); void ps.offsetWidth;
     await refreshPush(); toast('Alerts saved');
   } catch (e) { toast('Could not turn on alerts: ' + e.message, 'err'); refreshPush(); }
 });
 $('#testPush').addEventListener('click', async () => {
   const b = $('#testPush'); b.disabled = true; swapText(b, 'Sending…');
-  try { await api('push/test', { method: 'POST' }); swapText(b, 'Sent'); } catch (e) { toast(e.message, 'err'); swapText(b, 'Send test'); }
+  try { const r = await api('push/test', { method: 'POST' }); swapText(b, r.devices ? 'Sent' : 'No devices'); if (!r.devices) toast('Turn alerts on for this device first.'); } catch (e) { toast(e.message, 'err'); swapText(b, 'Send test'); }
   setTimeout(() => { swapText(b, 'Send test'); b.disabled = false; }, 1800);
 });
 
@@ -495,7 +600,10 @@ if (FINE) {
 
 /* ================================================================ start */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
-route();
-refreshPush();
-setInterval(() => { if (!document.hidden && current !== 'risk') route(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) route(); });
+(async () => {
+  try { const r = await fetch('/api/me'); if (r.ok) signedIn(await r.json()); else await signedOut(); }
+  catch { toast('No connection. Showing what was saved.', 'err'); }
+  route(); refreshPush();
+})();
+setInterval(() => { if (me && !document.hidden && current !== 'risk') route(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (me && !document.hidden) route(); });

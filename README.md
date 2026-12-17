@@ -1,6 +1,6 @@
 # Edge
 
-A trading desk in your pocket: forex news on a departures board, safety-checked new memecoins, your journal stats and a lot-size calculator, with push alerts.
+A trading desk in your pocket: forex news on a departures board, safety-checked new memecoins, your journal stats and a lot-size calculator, with push alerts. Sign in with a passkey, no password.
 
 **Live:** [edgetrade-zeta.vercel.app](https://edgetrade-zeta.vercel.app)
 
@@ -22,11 +22,11 @@ A trading desk in your pocket: forex news on a departures board, safety-checked 
 - **Journal.** Syncs a public Notion trading journal every 30 minutes: net PnL, win rate, the cost of FOMO trades and every loss that broke the risk rule, on a running PnL chart.
 - **Risk.** Lot size from balance, risk % and stop distance, with the stop and the 1:2 target drawn to scale and a pre-trade checklist.
 
-Times follow the device's time zone and the account currency follows its region; both can be changed in the app.
+Everyone has their own account: their pairs, coin filters, alerts and Notion journal. Accounts use passkeys (fingerprint, face or screen lock), so there are no passwords to store or leak. Times follow the device's time zone and the account currency follows its region; both can be changed in the app.
 
 ## Stack
 
-Plain HTML, CSS and JavaScript, no build step. One Vercel function (`api/main.js` → `lib/core.js`) serves the API and runs the scheduled tick. State lives in Upstash Redis. Push uses the Web Push protocol (`web-push`).
+Plain HTML, CSS and JavaScript, no build step. One Vercel function (`api/main.js` → `lib/core.js`) serves the API and runs the scheduled tick. Passkeys use SimpleWebAuthn; sessions are signed cookies. State lives in Upstash Redis. Push uses the Web Push protocol (`web-push`).
 
 ## Run it locally
 
@@ -45,7 +45,7 @@ Open http://localhost:3000.
 3. Set `CRON_SECRET` and `VAPID_SUBJECT` (`mailto:you@example.com`).
 4. Point an external scheduler (for example cron-job.org) at `/api/tick?key=<CRON_SECRET>` every minute. The Vercel cron jobs in `vercel.json` only cover the three daily digests on the free plan.
 
-Optional settings: `TIMEZONE`, `DIGEST_TIMES`, `CURRENCIES`, `IMPACTS`, `HEADS_UP_MINUTES`, `CHAINS`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTION_SITE`, `NOTION_COLLECTION_ID`, `NOTION_VIEW_ID`.
+Optional settings: `SESSION_SECRET` (generated and stored if unset), `DIGEST_TIMES`, `CURRENCIES`, `IMPACTS`, `HEADS_UP_MINUTES`, `CHAINS`, `TELEGRAM_BOT_TOKEN`.
 
 ## License
 

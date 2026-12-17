@@ -374,3 +374,32 @@ h3{font-size:14px;font-weight:600;margin:22px 0 10px}
 .ladder .entry{position:absolute;left:0;right:0;height:1px;background:var(--text)}
 .ladder .entry span{position:absolute;right:0;top:-22px;font-size:12px;color:var(--muted)}
 .ladder .tp,.ladder .sl{transition:height .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1)}
+
+/* ---------- welcome ---------- */
+.welcome{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:var(--ground);overflow:auto}
+.welcome-box{width:min(380px,100%)}
+.welcome-box h1{font-size:40px;margin:18px 0 8px;letter-spacing:-.02em}
+.welcome-box>p{color:var(--muted);margin:0 0 26px;font-size:15px}
+.welcome-box .btn{width:100%}
+.welcome-box #signinBtn{margin-top:10px}
+.welcome-box .hint{margin-top:18px;line-height:1.5}
+
+/* ---------- you sheet ---------- */
+.me-row{display:flex;align-items:center;gap:12px;padding:4px 0 6px}
+.me-row>div{flex:1;min-width:0}
+.me-row b{display:block;font-size:16px}
+.me-row span{display:block;color:var(--muted);font-size:13px}
+.avatar{width:40px;height:40px;border-radius:50%;display:grid!important;place-items:center;font-weight:700;color:#111!important;background:var(--accent);flex:none;font-size:16px!important}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{height:32px;padding:0 12px;border-radius:999px;background:var(--ground);color:var(--muted);font-weight:600;font-size:13px;border:1px solid var(--control);
+  transition:background-color .18s var(--out),color .18s var(--out),border-color .18s var(--out),transform .15s var(--out)}
+.chip:active{transform:scale(.95)}
+.chip[aria-pressed=true]{background:var(--warn-bg);color:var(--warn-ink);border-color:transparent}
+dialog{max-height:calc(100dvh - 32px);overflow:auto}
+.connect{margin-bottom:28px}
+.connect p{color:var(--muted);margin:8px 0 16px;max-width:62ch}
+.connect .with-unit input{flex:1}
+.connect .btn{height:40px}
+
+dialog .btn.quiet{background:var(--ground)}
+dialog .btn.quiet:hover{background:#101013}
