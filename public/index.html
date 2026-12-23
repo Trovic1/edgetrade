@@ -121,8 +121,8 @@
     </header>
     <form class="panel connect" id="connect" hidden>
       <h2>Connect your journal</h2>
-      <p>Paste the public link of the Notion page that holds your trades table. Edge reads it every 30 minutes and shows your win rate, the cost of FOMO and every trade that broke your risk rule.</p>
-      <div class="with-unit"><input id="connectUrl" type="url" inputmode="url" placeholder="https://yourname.notion.site/..." aria-label="Notion link"><button class="btn primary swap" type="submit"><span>Connect</span></button></div>
+      <p>Paste the link to the Notion page that holds your trades table. The page has to be published to the web. Edge reads it every 30 minutes and shows your win rate, the cost of FOMO and every trade that broke your risk rule.</p>
+      <div class="with-unit"><input id="connectUrl" type="url" inputmode="url" placeholder="Your Notion journal link" aria-label="Notion link"><button class="btn primary swap" type="submit"><span>Connect</span></button></div>
       <p class="err" id="connectErr" role="alert"></p>
     </form>
     <div class="kpis" id="kpis"></div>
@@ -197,7 +197,7 @@
     <div class="chips" id="pairChips"></div>
     <p class="hint">News, digests and warnings follow these pairs.</p>
     <h3>Journal</h3>
-    <label class="field" for="notionUrl"><span>Public Notion link to your trading journal</span><input id="notionUrl" type="url" inputmode="url" placeholder="https://yourname.notion.site/..."></label>
+    <label class="field" for="notionUrl"><span>Link to your Notion trading journal</span><input id="notionUrl" type="url" inputmode="url" placeholder="Your Notion journal link"></label>
     <p class="err" id="notionErr" role="alert"></p>
     <button class="btn quiet swap" type="button" id="notionSave"><span>Save link</span></button>
     <h3>Time zone</h3>
